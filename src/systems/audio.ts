@@ -3,7 +3,8 @@ import { loadSettings, saveSettings, type GameSettings } from './save';
 export type SoundEffect =
   | 'click' | 'confirm' | 'step' | 'taskStart' | 'taskDone' | 'error'
   | 'perfect' | 'meeting' | 'judgeSting' | 'chaos' | 'squash' | 'clue'
-  | 'deployOk' | 'deployFail' | 'win' | 'lose' | 'secret' | 'assist';
+  | 'deployOk' | 'deployFail' | 'win' | 'lose' | 'secret' | 'assist'
+  | 'jump' | 'coin' | 'powerup' | 'spring' | 'bonk' | 'gatePass' | 'warp';
 
 export type MusicMood = 'title' | 'hall' | 'urgent' | 'meeting' | 'judge' | 'demo' | 'none';
 
@@ -35,6 +36,13 @@ const SFX_PATTERNS: Record<SoundEffect, ToneSpec[]> = {
   lose: [{ freq: 392, dur: 0.16, type: 'triangle' }, { freq: 349, dur: 0.16, type: 'triangle', offset: 0.15 }, { freq: 262, dur: 0.32, type: 'sawtooth', offset: 0.3 }],
   secret: [{ freq: 523, dur: 0.09 }, { freq: 659, dur: 0.09, offset: 0.08 }, { freq: 784, dur: 0.09, offset: 0.16 }, { freq: 1047, dur: 0.12, offset: 0.24 }, { freq: 1319, dur: 0.14, offset: 0.34 }, { freq: 1568, dur: 0.3, offset: 0.46 }],
   assist: [{ freq: 494, dur: 0.06, type: 'triangle' }, { freq: 740, dur: 0.1, type: 'triangle', offset: 0.06 }],
+  jump: [{ freq: 260, dur: 0.09, type: 'square', gain: 0.025, slideTo: 560 }],
+  coin: [{ freq: 988, dur: 0.055, type: 'square', gain: 0.028 }, { freq: 1319, dur: 0.11, type: 'square', offset: 0.045, gain: 0.028 }],
+  powerup: [{ freq: 440, dur: 0.06, type: 'square' }, { freq: 554, dur: 0.06, type: 'square', offset: 0.05 }, { freq: 659, dur: 0.06, type: 'square', offset: 0.1 }, { freq: 880, dur: 0.14, type: 'triangle', offset: 0.15 }],
+  spring: [{ freq: 220, dur: 0.16, type: 'triangle', gain: 0.04, slideTo: 860 }],
+  bonk: [{ freq: 340, dur: 0.06, type: 'square', slideTo: 180 }],
+  gatePass: [{ freq: 523, dur: 0.07 }, { freq: 659, dur: 0.07, offset: 0.06 }, { freq: 784, dur: 0.07, offset: 0.12 }, { freq: 1047, dur: 0.18, offset: 0.18 }],
+  warp: [{ freq: 620, dur: 0.09, type: 'triangle', slideTo: 180 }, { freq: 520, dur: 0.09, type: 'triangle', offset: 0.08, slideTo: 150 }],
 };
 
 const MUSIC_PATTERNS: Record<Exclude<MusicMood, 'none'>, { notes: number[]; bass: number[]; stepMs: number; wave: OscillatorType }> = {

@@ -50,6 +50,7 @@ export class LevelSelectScene extends Phaser.Scene {
     const hdrBtns = document.createElement('div');
     hdrBtns.style.cssText = 'display:flex;gap:6px;';
     hdrBtns.append(
+      makeButton({ label: 'STACK RUN', bg: c.forest, border: c.lime, fontSize: 8, padding: '6px 9px', onClick: () => { this.overlay?.remove(); this.overlay = undefined; wipeSceneTo(this, 'StackRunScene'); } }),
       makeButton({ label: 'SHOP', bg: c.navy, border: c.gold, fontSize: 8, padding: '6px 9px', onClick: () => { this.overlay?.remove(); this.overlay = undefined; wipeSceneTo(this, 'ShopScene'); } }),
       makeButton({ label: 'BACK', fontSize: 8, padding: '6px 9px', onClick: () => { this.overlay?.remove(); this.overlay = undefined; wipeSceneTo(this, 'TitleScene'); } }),
     );

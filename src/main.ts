@@ -16,6 +16,7 @@ import { InterviewScene } from './scenes/InterviewScene';
 import { MeetingScene } from './scenes/MeetingScene';
 import { DemoDayScene } from './scenes/DemoDayScene';
 import { RecapScene } from './scenes/RecapScene';
+import { StackRunScene } from './scenes/StackRunScene';
 
 window.addEventListener('keydown', (event) => {
   if (event.key.startsWith('Arrow')) event.preventDefault();
@@ -60,6 +61,7 @@ const launch = (): void => {
       MeetingScene,
       DemoDayScene,
       RecapScene,
+      StackRunScene,
     ],
   });
 };

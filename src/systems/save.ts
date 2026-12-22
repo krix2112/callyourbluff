@@ -74,7 +74,26 @@ const KEYS = {
   tutorialDone: 'code-crew-tutorial-done-v1',
   leaderboardPrefix: 'code-crew-lb-v1-',
   campaign: 'code-crew-campaign-v1',
+  stackRun: 'code-crew-stackrun-v1',
 } as const;
+
+export interface StackRunProgress {
+  unlockedStages: string[];
+  stageStars: Record<string, number>;
+  stageBestScores: Record<string, number>;
+  stageBestTimesSec: Record<string, number>;
+  endlessBestScore: number;
+  endlessBestWave: number;
+}
+
+const DEFAULT_STACK_RUN: StackRunProgress = {
+  unlockedStages: ['sr-1'],
+  stageStars: {},
+  stageBestScores: {},
+  stageBestTimesSec: {},
+  endlessBestScore: 0,
+  endlessBestWave: 0,
+};
 
 export const DEFAULT_SETTINGS: GameSettings = {
   volume: 0.7,
@@ -286,4 +305,45 @@ export function resetAllProgress(): CampaignProgress {
   const fresh = migrateCampaign(DEFAULT_CAMPAIGN);
   writeJson(KEYS.campaign, fresh);
   return fresh;
+}
+
+export function loadStackRunProgress(): StackRunProgress {
+  const raw = readJson<Partial<StackRunProgress>>(KEYS.stackRun, DEFAULT_STACK_RUN);
+  return {
+    unlockedStages: Array.isArray(raw.unlockedStages)
+      ? Array.from(new Set(['sr-1', ...raw.unlockedStages.filter((x): x is string => typeof x === 'string')]))
+      : ['sr-1'],
+    stageStars: raw.stageStars && typeof raw.stageStars === 'object' ? { ...raw.stageStars } : {},
+    stageBestScores: raw.stageBestScores && typeof raw.stageBestScores === 'object' ? { ...raw.stageBestScores } : {},
+    stageBestTimesSec: raw.stageBestTimesSec && typeof raw.stageBestTimesSec === 'object' ? { ...raw.stageBestTimesSec } : {},
+    endlessBestScore: typeof raw.endlessBestScore === 'number' && Number.isFinite(raw.endlessBestScore) ? Math.max(0, Math.round(raw.endlessBestScore)) : 0,
+    endlessBestWave: typeof raw.endlessBestWave === 'number' && Number.isFinite(raw.endlessBestWave) ? Math.max(0, Math.round(raw.endlessBestWave)) : 0,
+  };
+}
+
+export function saveStackRunStageResult(opts: {
+  stageId: string;
+  unlockNextId?: string;
+  stars: number;
+  score: number;
+  timeSec: number;
+  isEndless?: boolean;
+  wave?: number;
+}): StackRunProgress {
+  const prev = loadStackRunProgress();
+  if (opts.unlockNextId && !prev.unlockedStages.includes(opts.unlockNextId)) {
+    prev.unlockedStages.push(opts.unlockNextId);
+  }
+  if (opts.isEndless) {
+    prev.endlessBestScore = Math.max(prev.endlessBestScore, Math.round(opts.score));
+    prev.endlessBestWave = Math.max(prev.endlessBestWave, opts.wave ?? 1);
+  } else {
+    prev.stageStars[opts.stageId] = Math.max(prev.stageStars[opts.stageId] ?? 0, opts.stars);
+    prev.stageBestScores[opts.stageId] = Math.max(prev.stageBestScores[opts.stageId] ?? 0, Math.round(opts.score));
+    if (opts.timeSec > 0 && (prev.stageBestTimesSec[opts.stageId] === undefined || opts.timeSec < prev.stageBestTimesSec[opts.stageId]!)) {
+      prev.stageBestTimesSec[opts.stageId] = Math.round(opts.timeSec);
+    }
+  }
+  writeJson(KEYS.stackRun, prev);
+  return prev;
 }

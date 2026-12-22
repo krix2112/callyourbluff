@@ -24,6 +24,7 @@ A crisp, pixel-art Phaser 3 + TypeScript + Vite top-down **team-based hackathon 
 - **Endless** (survive as difficulty ramps)
 - **Daily Challenge** (seeded from `YYYY-MM-DD`)
 - **Weekly Boss** (seeded weekly CTO boss)
+- **Stack Run (`[B]` on Title)** — Side-scrolling **code platformer mode** with 3 handcrafted themed stages (*Campus Rooftop*, *Cloud Pipeline*, *Orbital Kernel*) + seeded *Endless Pipeline*, **55+ deterministic coding Firewall Gates** with **live animated test cases**, **Hints (`H`)**, **6 dev power-ups** (Super Espresso shield absorbing hits or failed test cases, Star Compiler invincibility, Duck Magnet, Hint Scroll, Overclock Double-Jump Boots, +1 Heart), **secret green pipe Coin Vaults**, Commit Flag checkpoints, stompable enemies, multi-phase **Boss Firewalls**, **Deploy Flagpole** height bonus, and post-stage missed/hinted question review.
 
 ## 12 New Gameplay Systems
 - **Git Rewind (`Z`)**: Revert ~15s of run state (positions, points, combo, timer) mistake-free; upgradable charges in Shop.

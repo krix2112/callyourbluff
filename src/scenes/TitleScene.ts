@@ -58,6 +58,12 @@ export class TitleScene extends Phaser.Scene {
     this.tweens.add({ targets: startBtn, alpha: 0.65, duration: 600, yoyo: true, repeat: -1 });
     startBtn.on('pointerdown', () => this.goPlay());
 
+    // Featured new arcade platformer mode pill cleanly centered between the middle heroes
+    const runBtn = this.add.text(160, 96, 'STACK RUN [B]', {
+      fontFamily: 'Press Start 2P', fontSize: '8px', color: '#0f1019', backgroundColor: '#a7f070', padding: { x: 5, y: 3 },
+    }).setOrigin(0.5).setScale(0.75).setDepth(6).setInteractive({ useHandCursor: true });
+    runBtn.on('pointerdown', () => this.goStackRun());
+
     // Main Menu strip (CAMPAIGN, ENDLESS, SHOP, SCORES, BADGES, SET) scaled cleanly to prevent any overlap
     const items: Array<{ label: string; x: number; y: number; color: string; action: () => void }> = [
       { label: 'CAMPAIGN', x: 38, y: 140, color: '#ffcd5a', action: () => { this.leaving = true; wipeSceneTo(this, 'LevelSelectScene'); } },
@@ -90,16 +96,27 @@ export class TitleScene extends Phaser.Scene {
 
     const kb = this.input.keyboard;
     const onSpace = (): void => { if (!this.modal) this.goPlay(); };
+    const onRun = (): void => { if (!this.modal) this.goStackRun(); };
     const onMute = (): void => { audio.unlock(); audio.toggleMute(); };
     kb?.on('keydown-SPACE', onSpace);
     kb?.on('keydown-ENTER', onSpace);
+    kb?.on('keydown-B', onRun);
     kb?.on('keydown-M', onMute);
     this.events.once('shutdown', () => {
       kb?.off('keydown-SPACE', onSpace);
       kb?.off('keydown-ENTER', onSpace);
+      kb?.off('keydown-B', onRun);
       kb?.off('keydown-M', onMute);
       this.closeModal();
     });
+  }
+
+  private goStackRun(): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    audio.unlock();
+    audio.play('confirm');
+    wipeSceneTo(this, 'StackRunScene');
   }
 
   private dailyText(): string {
