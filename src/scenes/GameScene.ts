@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { configurePixelScene } from '../config/render';
 import { BALANCE } from '../data/balance';
-import { ACHIEVEMENTS, PICKUP_DEFS, RUN_MODIFIERS, SPRINT_QUESTS, type PickupKind, type RunModifier, type SprintQuestDef } from '../data/content';
+import { ACHIEVEMENTS, CLOCK_JOKES, PANIC_LINES, PICKUP_DEFS, RUN_MODIFIERS, SPRINT_QUESTS, type PickupKind, type RunModifier, type SprintQuestDef } from '../data/content';
 import { gameState, saveLifetimeBrews } from '../state/gameState';
 import { EventManager } from '../systems/EventManager';
 import { judgeAction, type CrisisEvent } from '../systems/aiClient';
@@ -53,6 +53,9 @@ const TEAMMATE_WAYPOINTS = [
   { x: 160, y: 66 },
   { x: 124, y: 58 },
 ] as const;
+
+const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'] as const;
+const RAINBOW_COLORS = [0xb13e53, 0xef7d57, 0xffcd75, 0xa7f070, 0x41a6f6, 0x5d275d] as const;
 
 const TEAMMATE_LINES = [
   'It works on my machine. It is my machine.',
@@ -128,6 +131,12 @@ export class GameScene extends Phaser.Scene {
   private lavaLamp?: Phaser.GameObjects.Image;
   private lavaGlow?: Phaser.GameObjects.Ellipse;
   private serverRack?: Phaser.GameObjects.Image;
+  private panicReadyAtMs = 0;
+  private clockClicks = 0;
+  private konamiIndex = 0;
+  private trailTimerMs = 0;
+  private trailColorIdx = 0;
+  private konamiListener?: (event: KeyboardEvent) => void;
 
   constructor() { super('GameScene'); }
 
@@ -159,6 +168,10 @@ export class GameScene extends Phaser.Scene {
     this.emoteBubble = undefined;
     this.bugSpawnElapsedMs = 0;
     this.moraleSparkleMs = 0;
+    this.panicReadyAtMs = 0;
+    this.clockClicks = 0;
+    this.konamiIndex = 0;
+    this.trailTimerMs = 0;
     this.runToken += 1;
     this.eventManager.reset();
     this.initQuests();
@@ -174,18 +187,23 @@ export class GameScene extends Phaser.Scene {
       fontFamily: 'Press Start 2P', fontSize: '8px', color: '#d9e8f7', backgroundColor: '#111827', padding: { x: 2, y: 1 },
     }).setOrigin(0.5, 1).setDepth(8);
     this.cursors = this.input.keyboard!.createCursorKeys();
-    this.keys = this.input.keyboard!.addKeys('W,A,S,D,E,F2,F3,F4') as Record<string, Phaser.Input.Keyboard.Key>;
+    this.keys = this.input.keyboard!.addKeys('W,A,S,D,E,P,F2,F3,F4') as Record<string, Phaser.Input.Keyboard.Key>;
     this.hud = new Hud(this);
 
     this.input.keyboard?.on('keydown-F3', this.jumpToBoss, this);
     this.input.keyboard?.on('keydown-F4', this.triggerEvent, this);
     this.input.keyboard?.on('keydown-F2', this.jumpClockForward, this);
+    this.input.keyboard?.on('keydown-P', this.triggerPanicButton, this);
+    this.konamiListener = (event) => this.handleKonamiKey(event);
+    window.addEventListener('keydown', this.konamiListener);
     window.addEventListener('blur', this.onTabBlur);
     window.addEventListener('focus', this.onTabFocus);
     this.events.once('shutdown', () => {
       this.input.keyboard?.off('keydown-F3', this.jumpToBoss, this);
       this.input.keyboard?.off('keydown-F4', this.triggerEvent, this);
       this.input.keyboard?.off('keydown-F2', this.jumpClockForward, this);
+      this.input.keyboard?.off('keydown-P', this.triggerPanicButton, this);
+      if (this.konamiListener) window.removeEventListener('keydown', this.konamiListener);
       window.removeEventListener('blur', this.onTabBlur);
       window.removeEventListener('focus', this.onTabFocus);
       this.eventManager.reset();
@@ -260,8 +278,22 @@ export class GameScene extends Phaser.Scene {
     const oldY = this.player.y;
     this.movePlayer(delta);
     const moving = Math.abs(this.player.x - oldX) + Math.abs(this.player.y - oldY) > 0.01;
-    if (moving) this.player.play(`player-${this.facing}`, true);
-    else { this.player.anims.stop(); this.player.setTexture(this.playerTexture(this.facing, 0)); }
+    if (moving) {
+      this.player.play(`player-${this.facing}`, true);
+      if (gameState.rainbowTrail) {
+        this.trailTimerMs += delta;
+        if (this.trailTimerMs >= 55) {
+          this.trailTimerMs = 0;
+          const color = RAINBOW_COLORS[this.trailColorIdx % RAINBOW_COLORS.length]!;
+          this.trailColorIdx += 1;
+          const dot = this.add.rectangle(Math.round(this.player.x), Math.round(this.player.y + 6), 4, 3, color, 0.9).setDepth(3);
+          this.tweens.add({ targets: dot, alpha: 0, duration: 480, onComplete: () => dot.destroy() });
+        }
+      }
+    } else {
+      this.player.anims.stop();
+      this.player.setTexture(this.playerTexture(this.facing, 0));
+    }
     this.playerShadow.setPosition(this.player.x, this.player.y + 7);
     this.playerNameTag.setPosition(this.player.x, this.player.y - 9);
     this.activeStation = this.findNearbyStation();
@@ -272,7 +304,42 @@ export class GameScene extends Phaser.Scene {
   }
 
   private updateHud(): void {
-    this.hud.update(this.activeQuest, this.questProgress, 0);
+    const cdSec = Math.max(0, Math.ceil((this.panicReadyAtMs - this.elapsedMs) / 1000));
+    this.hud.update(this.activeQuest, this.questProgress, cdSec);
+  }
+
+  private triggerPanicButton(): void {
+    if (this.eventPopup || this.eventLoading || this.minigame || this.modifierOverlay || this.mentorOverlay) return;
+    if (this.elapsedMs < this.panicReadyAtMs) {
+      floatingText(this, this.player.x, this.player.y - 16, 'PANIC ON CD!', '#94b0c2');
+      return;
+    }
+    this.panicReadyAtMs = this.elapsedMs + BALANCE.panicButton.cooldownMs;
+    this.eventElapsedMs = 0;
+    this.eventPrefetchStarted = false;
+    gameState.panicUses += 1;
+    gameState.applyDelta({ morale: BALANCE.panicButton.moraleCost });
+    sfx.play('panic');
+    shakeCamera(this, 'medium');
+    const line = PANIC_LINES[Math.floor(this.rng() * PANIC_LINES.length)]!;
+    this.hud.showToast('PANIC BUTTON!', `${line} (${BALANCE.panicButton.moraleCost}M)`, '#ef7d57');
+    this.showStatus('CRISIS TIMER CLEARED!');
+  }
+
+  private handleKonamiKey(event: KeyboardEvent): void {
+    if (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement) return;
+    const expected = KONAMI[this.konamiIndex]!;
+    if (event.key.toLowerCase() === expected.toLowerCase()) {
+      this.konamiIndex += 1;
+      if (this.konamiIndex >= KONAMI.length) {
+        this.konamiIndex = 0;
+        gameState.rainbowTrail = !gameState.rainbowTrail;
+        sfx.play('secretWin');
+        this.hud.showToast('KONAMI CODE!', gameState.rainbowTrail ? 'Rainbow trail ON!' : 'Rainbow trail OFF', '#ffcd75');
+      }
+    } else {
+      this.konamiIndex = event.key.toLowerCase() === KONAMI[0].toLowerCase() ? 1 : 0;
+    }
   }
 
   private currentEventIntervalMs(): number {
@@ -437,6 +504,10 @@ export class GameScene extends Phaser.Scene {
     this.eventPopup = new EventPopup(event, {
       submit: async (action, choiceIndex, timedOut) => {
         const previousBugs = gameState.bugs;
+        if (/pizza/i.test(action)) {
+          this.spawnPickup('pizza');
+          this.hud.showToast('EASTER EGG!', 'A wild pizza appeared on the floor!', '#ef7d57');
+        }
         const latePenalty = this.elapsedMs / BALANCE.roundDurationMs >= BALANCE.difficulty.lateBugBonusThreshold ? 1 : 0;
         const result = timedOut
           ? { story: 'The timer expired; you mash the nearest button and the laptop looks concerned.', progress: -1, energy: -2, morale: -1, bugs: latePenalty, source: 'error' as const }
@@ -520,6 +591,18 @@ export class GameScene extends Phaser.Scene {
     }
     const clock = this.add.graphics().setDepth(3);
     clock.fillStyle(0xb8c8d7).fillCircle(42, 24, 6).lineStyle(1, 0x27384a).strokeCircle(42, 24, 5);
+    const clockHit = this.add.circle(42, 24, 8, 0xffffff, 0).setDepth(19).setInteractive({ useHandCursor: true });
+    clockHit.on('pointerdown', () => {
+      this.clockClicks += 1;
+      sfx.play('click');
+      if (this.clockClicks >= 5) {
+        this.clockClicks = 0;
+        const joke = CLOCK_JOKES[Math.floor(this.rng() * CLOCK_JOKES.length)]!;
+        sfx.play('achievement');
+        this.hud.showToast('WALL CLOCK', joke, '#73eff7');
+        floatingText(this, 48, 34, 'TICK TOCK!', '#73eff7');
+      }
+    });
     this.clockHands = this.add.graphics().setDepth(4);
     this.updateWallClock();
     this.updateDayNightCycle();

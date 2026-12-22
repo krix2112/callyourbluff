@@ -6,6 +6,7 @@ import { generateRecap, type ApiSource, type RecapCopy } from '../systems/aiClie
 import { attachCrtHotkey } from '../systems/juice';
 import { sfx } from '../systems/sfx';
 import { saveHighScore, saveUnlockedAchievement } from '../systems/storage';
+import { downloadShareCard } from '../ui/ShareCard';
 
 interface RecapState {
   playerName: string; progress: number; energy: number; morale: number; bugs: number; clock: number;
@@ -24,6 +25,7 @@ export class RecapScene extends Phaser.Scene {
   private tipText!: HTMLParagraphElement;
   private copyButton!: HTMLButtonElement;
   private shareLine = '';
+  private currentHeadline = 'One More Commit';
   private overlay?: HTMLDivElement;
   private lifecycleToken = 0;
 
@@ -56,7 +58,9 @@ export class RecapScene extends Phaser.Scene {
     const overlay = document.createElement('div');
     overlay.style.cssText = `position:absolute;inset:0;z-index:100;display:grid;place-items:center;background:#0d1220;font-family:"Press Start 2P",monospace;color:#f4f4f4;`;
     const panel = document.createElement('main');
-    panel.style.cssText = `box-sizing:border-box;width:min(920px,96%);max-height:96%;overflow:auto;padding:24px;border:9px solid ${silver};outline:3px solid ${ink};background:#1a1c2c;box-shadow:9px 9px #0d1220;`;
+    const borderCol = data.secretEnding ? '#ffcd75' : silver;
+    const panelBg = data.secretEnding ? '#241a0d' : '#1a1c2c';
+    panel.style.cssText = `box-sizing:border-box;width:min(920px,96%);max-height:96%;overflow:auto;padding:24px;border:9px solid ${borderCol};outline:3px solid ${ink};background:${panelBg};box-shadow:9px 9px #0d1220;`;
     const header = document.createElement('div');
     header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:16px;';
     const title = document.createElement('div');
@@ -123,10 +127,25 @@ export class RecapScene extends Phaser.Scene {
     share.textContent = this.shareLine;
     share.style.cssText = `font-size:16px;line-height:1.5;color:#f4f4f4;overflow-wrap:anywhere;${font}`;
     const actions = document.createElement('div');
-    actions.style.cssText = 'display:flex;gap:12px;grid-row:1 / span 2;grid-column:2;';
-    this.copyButton = this.makeButton('COPY', () => void this.copyShareLine());
+    actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:10px;grid-row:1 / span 2;grid-column:2;justify-content:flex-end;';
+    const pngButton = this.makeButton('PNG CARD', () => {
+      const ok = downloadShareCard({
+        playerName: run.playerName,
+        rank: rank.rank,
+        rankTitle: rank.title,
+        score: finalScore,
+        modifierName: run.modifierName ?? gameState.modifier.name,
+        headline: this.currentHeadline,
+        dailySeed: run.dailySeed,
+        secretEnding: data.secretEnding,
+      });
+      pngButton.textContent = ok ? 'SAVED!' : 'ERROR';
+      sfx.play('confirm');
+      this.time.delayedCall(1200, () => { if (pngButton.isConnected) pngButton.textContent = 'PNG CARD'; });
+    });
+    this.copyButton = this.makeButton('COPY TEXT', () => void this.copyShareLine());
     const playAgain = this.makeButton('PLAY AGAIN', () => this.playAgain());
-    actions.append(this.copyButton, playAgain);
+    actions.append(pngButton, this.copyButton, playAgain);
     footer.append(shareLabel, share, actions);
     panel.append(header, rankRow, stats, stats2, cuts, postmortem, board, footer);
     overlay.append(panel);
@@ -162,6 +181,7 @@ export class RecapScene extends Phaser.Scene {
   }
 
   private showPostMortem(copy: RecapCopy, headline: HTMLHeadingElement): void {
+    this.currentHeadline = copy.headline;
     headline.textContent = copy.headline.toUpperCase();
     this.recapBody.textContent = copy.postmortem;
     this.tipText.textContent = `TIP: ${copy.tip}`;
@@ -185,7 +205,7 @@ export class RecapScene extends Phaser.Scene {
     }
     this.copyButton.textContent = 'COPIED!';
     sfx.play('menu');
-    this.time.delayedCall(1200, () => { this.copyButton.textContent = 'COPY'; });
+    this.time.delayedCall(1200, () => { if (this.copyButton.isConnected) this.copyButton.textContent = 'COPY TEXT'; });
   }
 
   private playAgain(): void {
