@@ -15,16 +15,18 @@ export class EventPopup {
   private readonly input: HTMLInputElement;
   private countdown = 10;
   private intervalId!: number;
+  private resultTimeout?: number;
   private finished = false;
+  private closed = false;
   private readonly keyHandler: (event: KeyboardEvent) => void;
 
   constructor(private readonly event: CrisisEvent, private readonly callbacks: EventPopupCallbacks) {
     this.overlay = document.createElement('div');
-    this.overlay.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;background:#080d16b8;z-index:1000;font-family:monospace;color:#f6f4e8;';
+    this.overlay.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;background:#080d16b8;z-index:1000;font-family:"Press Start 2P";color:#f6f4e8;';
     this.card = document.createElement('section');
     this.card.style.cssText = 'position:relative;box-sizing:border-box;width:min(300px,94%);padding:12px;border:3px solid #9fb5ce;background:#17202c;box-shadow:4px 4px #080d16;image-rendering:pixelated;';
     this.sourceTag = document.createElement('span');
-    this.sourceTag.style.cssText = 'position:absolute;top:4px;right:6px;font:7px monospace;color:#7c8da0;';
+    this.sourceTag.style.cssText = 'position:absolute;top:4px;right:6px;font:7px "Press Start 2P";color:#7c8da0;';
     this.updateSourceTag(event.source);
     const heading = document.createElement('h2');
     heading.textContent = event.title;
@@ -41,7 +43,7 @@ export class EventPopup {
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = `${index + 1}. ${choice.label} — ${choice.hint}`;
-      button.style.cssText = 'font:9px monospace;text-align:left;color:#fff;background:#2a3b50;border:1px solid #7186a1;padding:5px;cursor:pointer;';
+      button.style.cssText = 'font:9px "Press Start 2P";text-align:left;color:#fff;background:#2a3b50;border:1px solid #7186a1;padding:5px;cursor:pointer;';
       button.addEventListener('click', () => void this.choose(choice.label, index));
       buttons.append(button);
     });
@@ -49,8 +51,9 @@ export class EventPopup {
     this.input.type = 'text';
     this.input.maxLength = 80;
     this.input.placeholder = 'or type your own move...';
-    this.input.style.cssText = 'box-sizing:border-box;width:100%;margin-top:8px;padding:6px;color:#fff;background:#101722;border:1px solid #7186a1;font:9px monospace;';
+    this.input.style.cssText = 'box-sizing:border-box;width:100%;margin-top:8px;padding:6px;color:#fff;background:#101722;border:1px solid #7186a1;font:9px "Press Start 2P";';
     this.input.addEventListener('keydown', (event) => {
+      event.stopPropagation();
       if (event.key === 'Enter' && this.input.value.trim()) {
         event.preventDefault();
         void this.choose(this.input.value.trim());
@@ -61,6 +64,7 @@ export class EventPopup {
     document.querySelector('#app')?.append(this.overlay);
     this.input.focus();
     this.keyHandler = (event) => {
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
       if (event.key === '1' || event.key === '2' || event.key === '3') {
         event.preventDefault();
         const index = Number(event.key) - 1;
@@ -119,7 +123,7 @@ export class EventPopup {
       deltaText('morale', result.morale), deltaText('bugs', result.bugs),
     ].join('   ');
     this.card.append(story, deltas);
-    window.setTimeout(() => this.close(), 2500);
+    this.resultTimeout = window.setTimeout(() => this.close(), 2500);
   }
 
   private updateSourceTag(source: CrisisEvent['source'] | ActionResult['source']): void {
@@ -132,10 +136,17 @@ export class EventPopup {
   }
 
   private close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.destroy();
+    this.callbacks.complete();
+  }
+
+  destroy(): void {
     this.stopCountdown();
+    if (this.resultTimeout) window.clearTimeout(this.resultTimeout);
     window.removeEventListener('keydown', this.keyHandler);
     this.overlay.remove();
-    this.callbacks.complete();
   }
 }
 

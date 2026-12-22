@@ -3,6 +3,7 @@ import { BALANCE, DEBUG } from '../data/balance';
 import { gameState, type HistoryEntry } from '../state/gameState';
 import { bossQuestion, judgeBossAnswer, type ApiSource, type BossQuestion } from '../systems/aiClient';
 import { createPlaceholderTextures, TEXTURES } from '../systems/placeholderArt';
+import { sfx } from '../systems/sfx';
 
 interface RunState {
   progress: number;
@@ -48,10 +49,12 @@ export class BossScene extends Phaser.Scene {
   private keyHandler!: (event: KeyboardEvent) => void;
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
+  private lifecycleToken = 0;
 
   constructor() { super('BossScene'); }
 
   create(data: BossSceneData = {}): void {
+    this.lifecycleToken += 1;
     const given = data.finalGameState;
     this.runState = given ? {
       progress: given.progress,
@@ -79,6 +82,7 @@ export class BossScene extends Phaser.Scene {
     this.prefetchedQuestion = undefined;
     this.canChoose = false;
     this.answerOpen = false;
+    sfx.attach(this, 310, 18);
 
     createPlaceholderTextures(this);
     this.drawArena();
@@ -134,31 +138,31 @@ export class BossScene extends Phaser.Scene {
     graphics.fillStyle(0x202b3a).fillRect(0, 116, 320, 64);
     graphics.fillStyle(0x65758b).fillRect(4, 118, 312, 58);
     graphics.fillStyle(0x121b27).fillRect(7, 121, 306, 52);
-    this.add.text(160, 3, 'DEMO DAY: THE JUDGE', { fontFamily: 'monospace', fontSize: '10px', color: '#f6d365' }).setOrigin(0.5, 0);
+    this.add.text(160, 3, 'DEMO DAY: THE JUDGE', { fontFamily: 'Press Start 2P', fontSize: '10px', color: '#f6d365' }).setOrigin(0.5, 0);
 
     const judge = this.add.image(260, 63, TEXTURES.judge).setDepth(2);
     judge.setScale(1.5);
-    this.add.text(204, 18, 'THE JUDGE', { fontFamily: 'monospace', fontSize: '8px', color: '#ffffff' });
+    this.add.text(204, 18, 'THE JUDGE', { fontFamily: 'Press Start 2P', fontSize: '8px', color: '#ffffff' });
     this.add.image(56, 73, TEXTURES.playerBack).setDepth(2).setScale(1.4);
-    this.add.text(14, 91, 'YOU', { fontFamily: 'monospace', fontSize: '7px', color: '#ffffff' });
+    this.add.text(14, 91, 'YOU', { fontFamily: 'Press Start 2P', fontSize: '7px', color: '#ffffff' });
   }
 
   private drawHud(): void {
-    this.impressionText = this.add.text(204, 28, '', { fontFamily: 'monospace', fontSize: '7px', color: '#f5c45e' }).setDepth(4);
+    this.impressionText = this.add.text(204, 28, '', { fontFamily: 'Press Start 2P', fontSize: '7px', color: '#f5c45e' }).setDepth(4);
     this.add.rectangle(254, 40, 100, 7, 0x0c1320).setDepth(3);
     this.impressionFill = this.add.rectangle(204, 40, 0, 5, 0xf5c45e).setOrigin(0, 0.5).setDepth(4);
-    this.confidenceText = this.add.text(14, 101, '', { fontFamily: 'monospace', fontSize: '7px', color: '#80dfae' }).setDepth(4);
+    this.confidenceText = this.add.text(14, 101, '', { fontFamily: 'Press Start 2P', fontSize: '7px', color: '#80dfae' }).setDepth(4);
     this.add.rectangle(62, 112, 96, 7, 0x0c1320).setDepth(3);
     this.confidenceFill = this.add.rectangle(14, 112, 0, 5, 0x80dfae).setOrigin(0, 0.5).setDepth(4);
-    this.roundText = this.add.text(10, 13, '', { fontFamily: 'monospace', fontSize: '7px', color: '#a9d7ff' });
+    this.roundText = this.add.text(10, 13, '', { fontFamily: 'Press Start 2P', fontSize: '7px', color: '#a9d7ff' });
     this.roundText.setText(`ROUND ${this.round} / ${BALANCE.boss.maxRounds}`);
-    if (DEBUG) this.debugTag = this.add.text(303, 5, 'FALLBACK', { fontFamily: 'monospace', fontSize: '6px', color: '#8391a3' }).setOrigin(1, 0).setDepth(8);
+    if (DEBUG) this.debugTag = this.add.text(303, 5, 'FALLBACK', { fontFamily: 'Press Start 2P', fontSize: '6px', color: '#8391a3' }).setOrigin(1, 0).setDepth(8);
     this.updateBars();
   }
 
   private drawMenu(): void {
     this.questionText = this.add.text(11, 123, '', {
-      fontFamily: 'monospace', fontSize: '8px', color: '#ffffff', wordWrap: { width: 296 }, lineSpacing: 0,
+      fontFamily: 'Press Start 2P', fontSize: '8px', color: '#ffffff', wordWrap: { width: 296 }, lineSpacing: 0,
     }).setDepth(5);
     const positions = [
       { x: 10, y: 146 }, { x: 165, y: 146 }, { x: 10, y: 160 }, { x: 165, y: 160 },
@@ -166,7 +170,7 @@ export class BossScene extends Phaser.Scene {
     this.menuTexts = MENU_OPTIONS.map((_option, index) => {
       const position = positions[index]!;
       const text = this.add.text(position.x, position.y, '', {
-        fontFamily: 'monospace', fontSize: '7px', color: '#cbd6e2', backgroundColor: '#1d2b3a', padding: { x: 2, y: 1 },
+        fontFamily: 'Press Start 2P', fontSize: '7px', color: '#cbd6e2', backgroundColor: '#1d2b3a', padding: { x: 2, y: 1 },
       }).setDepth(6).setInteractive({ useHandCursor: true });
       text.on('pointerdown', () => { this.select(index); this.confirm(); });
       return text;
@@ -175,12 +179,13 @@ export class BossScene extends Phaser.Scene {
   }
 
   private async loadQuestion(): Promise<void> {
+    const token = this.lifecycleToken;
     this.canChoose = false;
     this.questionText.setText('Judge is thinking...');
     const next = this.prefetchedQuestion;
     this.prefetchedQuestion = undefined;
     this.question = next ? await next : await bossQuestion(this.runState, this.runState.history);
-    if (!this.scene.isActive()) return;
+    if (!this.scene.isActive() || token !== this.lifecycleToken) return;
     this.setSource(this.question.source);
     this.typeText(`JUDGE: ${this.question.question}`, () => {
       this.canChoose = true;
@@ -192,7 +197,9 @@ export class BossScene extends Phaser.Scene {
   }
 
   private select(index: number): void {
-    this.selected = (index + MENU_OPTIONS.length) % MENU_OPTIONS.length;
+    const next = (index + MENU_OPTIONS.length) % MENU_OPTIONS.length;
+    if (next !== this.selected) sfx.play('menu');
+    this.selected = next;
     this.refreshMenu();
   }
 
@@ -222,6 +229,8 @@ export class BossScene extends Phaser.Scene {
     const chance = Math.min(BALANCE.boss.liveDemoCrashChanceCap, this.runState.bugs * BALANCE.boss.liveDemoCrashPercentPerBug);
     if (Math.random() * 100 < chance) {
       this.confidence = Math.max(0, this.confidence - BALANCE.boss.liveDemoCrashConfidenceLoss);
+      sfx.play('crash');
+      this.cameras.main.shake(180, 0.008);
       this.finishMove(`The live demo crashes. ${this.crashLine()}`, 0);
     } else {
       this.finishMove('The demo lands cleanly. The Judge gives a slow, approving nod.', BALANCE.boss.liveDemoImpression);
@@ -241,17 +250,17 @@ export class BossScene extends Phaser.Scene {
     this.answerOpen = true;
     if (this.input.keyboard) this.input.keyboard.enabled = false;
     const overlay = document.createElement('div');
-    overlay.style.cssText = 'position:absolute;inset:0;z-index:1001;display:grid;place-items:center;background:#080d16a8;font-family:monospace;';
+    overlay.style.cssText = 'position:absolute;inset:0;z-index:1001;display:grid;place-items:center;background:#080d16a8;font-family:"Press Start 2P";';
     const panel = document.createElement('div');
     panel.style.cssText = 'box-sizing:border-box;width:min(300px,94%);padding:10px;border:3px solid #9fb5ce;background:#17202c;color:#fff;';
     const prompt = document.createElement('p');
     prompt.textContent = 'Answer honestly (max 120 chars):';
-    prompt.style.cssText = 'font:9px monospace;margin:0 0 8px;color:#f6d365;';
+    prompt.style.cssText = 'font:9px "Press Start 2P";margin:0 0 8px;color:#f6d365;';
     const input = document.createElement('input');
     input.type = 'text';
     input.maxLength = 120;
     input.placeholder = 'Explain what you built and learned...';
-    input.style.cssText = 'box-sizing:border-box;width:100%;padding:7px;background:#0f1722;border:1px solid #8398b0;color:#fff;font:9px monospace;';
+    input.style.cssText = 'box-sizing:border-box;width:100%;padding:7px;background:#0f1722;border:1px solid #8398b0;color:#fff;font:9px "Press Start 2P";';
     input.addEventListener('keydown', (event) => {
       event.stopPropagation();
       if (event.key === 'Enter' && input.value.trim()) {
@@ -279,9 +288,11 @@ export class BossScene extends Phaser.Scene {
   }
 
   private async submitHonestAnswer(answer: string): Promise<void> {
+    const token = this.lifecycleToken;
     this.questionText.setText('JUDGE: considering your answer...');
     const question = this.question?.question ?? '';
     const judged = await judgeBossAnswer(question, answer, this.runState, this.runState.history);
+    if (!this.scene.isActive() || token !== this.lifecycleToken) return;
     this.setSource(judged.source);
     this.finishMove(`JUDGE: ${judged.reaction}`, judged.impression);
   }
@@ -297,6 +308,8 @@ export class BossScene extends Phaser.Scene {
   }
 
   private finishMove(playerLine: string, impressionDelta: number): void {
+    sfx.play('bossHit');
+    this.cameras.main.shake(70, 0.002);
     this.impression = Math.max(0, this.impression + impressionDelta);
     const b = BALANCE.boss;
     const cost = Math.max(b.counterattackBase,
@@ -314,6 +327,7 @@ export class BossScene extends Phaser.Scene {
   }
 
   private endBattle(): void {
+    if (this.impression >= BALANCE.boss.winningImpression) sfx.play('win');
     const rank = RANKS.find((item) => this.impression >= item.minimum)!;
     this.scene.start('RecapScene', {
       rank: { rank: rank.rank, title: rank.title },

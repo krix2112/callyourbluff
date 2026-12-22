@@ -6,6 +6,7 @@ import { judgeAction, type CrisisEvent } from '../systems/aiClient';
 import { createPlaceholderTextures, TEXTURES } from '../systems/placeholderArt';
 import { EventPopup } from '../ui/EventPopup';
 import { Hud } from '../ui/Hud';
+import { sfx } from '../systems/sfx';
 
 type StationId = 'desk' | 'coffee' | 'teammate' | 'whiteboard' | 'terminal';
 interface Station {
@@ -50,6 +51,9 @@ export class GameScene extends Phaser.Scene {
   private eventPopup?: EventPopup;
   private eventLoading = false;
   private eventPrefetchStarted = false;
+  private tabPaused = false;
+  private runToken = 0;
+  private ignoreNextDelta = false;
 
   constructor() { super('GameScene'); }
 
@@ -59,6 +63,11 @@ export class GameScene extends Phaser.Scene {
     this.eventElapsedMs = 0;
     this.collapsingUntil = 0;
     this.collapsed = false;
+    this.tabPaused = false;
+    this.ignoreNextDelta = false;
+    this.runToken += 1;
+    this.eventManager.reset();
+    sfx.attach(this, 310, 18);
     createPlaceholderTextures(this);
     this.drawRoom();
     this.createStations();
@@ -69,15 +78,24 @@ export class GameScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-F3', this.jumpToBoss, this);
     this.input.keyboard?.on('keydown-F4', this.triggerEvent, this);
     this.input.keyboard?.on('keydown-F2', this.jumpClockForward, this);
+    window.addEventListener('blur', this.onTabBlur);
+    window.addEventListener('focus', this.onTabFocus);
     this.events.once('shutdown', () => {
       this.input.keyboard?.off('keydown-F3', this.jumpToBoss, this);
       this.input.keyboard?.off('keydown-F4', this.triggerEvent, this);
       this.input.keyboard?.off('keydown-F2', this.jumpClockForward, this);
+      window.removeEventListener('blur', this.onTabBlur);
+      window.removeEventListener('focus', this.onTabFocus);
+      this.eventManager.reset();
+      this.eventPopup?.destroy();
+      this.eventPopup = undefined;
     });
   }
 
   update(_time: number, delta: number): void {
     if (!this.scene.isActive()) return;
+    if (this.tabPaused) return;
+    if (this.ignoreNextDelta) { this.ignoreNextDelta = false; delta = 0; }
     if (!this.eventPopup && !this.eventLoading) this.updateClock(delta);
     if (this.elapsedMs >= BALANCE.roundDurationMs) { this.jumpToBoss(); return; }
 
@@ -137,10 +155,11 @@ export class GameScene extends Phaser.Scene {
   private async openNextEvent(): Promise<void> {
     if (this.eventLoading || this.eventPopup) return;
     this.eventLoading = true;
+    const token = this.runToken;
     if (this.input.keyboard) this.input.keyboard.enabled = false;
     try {
       const event = await this.eventManager.nextEvent(gameState, gameState.history);
-      if (!this.scene.isActive()) return;
+      if (!this.scene.isActive() || token !== this.runToken) return;
       console.log('[crisis event]', event);
       this.showEventPopup(event);
     } catch (error) {
@@ -154,10 +173,15 @@ export class GameScene extends Phaser.Scene {
     this.eventLoading = false;
     this.eventPopup = new EventPopup(event, {
       submit: async (action, choiceIndex, timedOut) => {
+        const previousBugs = gameState.bugs;
         const result = timedOut
           ? { story: 'The timer expired; you mash the nearest button and the laptop looks concerned.', progress: -1, energy: -2, morale: -1, bugs: 0, source: 'error' as const }
           : await judgeAction(gameState, gameState.history, event, action, choiceIndex);
         gameState.applyDelta({ progress: result.progress, energy: result.energy, morale: result.morale, bugs: result.bugs });
+        if (gameState.bugs > previousBugs) {
+          sfx.play('bug');
+          this.cameras.main.shake(90, 0.003);
+        }
         gameState.history.push({ eventTitle: event.title, action, story: result.story });
         this.hud.update();
         return result;
@@ -195,10 +219,10 @@ export class GameScene extends Phaser.Scene {
       const object = this.add.image(definition.x, definition.y, definition.texture).setDepth(4);
       const bounds = object.getBounds();
       const label = this.add.text(definition.x, bounds.top - 10, definition.label, {
-        fontFamily: 'monospace', fontSize: '7px', color: '#ffffff', backgroundColor: '#17202c', padding: { x: 2, y: 1 },
+        fontFamily: 'Press Start 2P', fontSize: '7px', color: '#ffffff', backgroundColor: '#17202c', padding: { x: 2, y: 1 },
       }).setOrigin(0.5, 1).setDepth(7);
       const prompt = this.add.text(definition.x, bounds.top - 20, '', {
-        fontFamily: 'monospace', fontSize: '7px', color: '#ffe28a', backgroundColor: '#17202c', padding: { x: 2, y: 1 },
+        fontFamily: 'Press Start 2P', fontSize: '7px', color: '#ffe28a', backgroundColor: '#17202c', padding: { x: 2, y: 1 },
       }).setOrigin(0.5, 1).setDepth(8).setVisible(false);
       // Keep the station label in front of the sprite and the prompt above the label.
       label.setDepth(7);
@@ -266,6 +290,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private applyStationEffect(station: Station): void {
+    const before = { progress: gameState.progress, energy: gameState.energy, morale: gameState.morale, bugs: gameState.bugs };
     switch (station.id) {
       case 'desk': {
         const b = BALANCE.desk;
@@ -286,7 +311,7 @@ export class GameScene extends Phaser.Scene {
         const line = TEAMMATE_LINES[Math.floor(Math.random() * TEAMMATE_LINES.length)]!;
         this.speechText?.destroy();
         this.speechText = this.add.text(station.x, station.object.getBounds().top - 20, line, {
-          fontFamily: 'monospace', fontSize: '7px', color: '#ffffff', backgroundColor: '#28374b', padding: { x: 3, y: 2 },
+          fontFamily: 'Press Start 2P', fontSize: '7px', color: '#ffffff', backgroundColor: '#28374b', padding: { x: 3, y: 2 },
           wordWrap: { width: 112 },
         }).setOrigin(0.5, 1).setDepth(12);
         this.time.delayedCall(2600, () => { this.speechText?.destroy(); this.speechText = undefined; });
@@ -305,12 +330,21 @@ export class GameScene extends Phaser.Scene {
         if (gameState.bugs <= BALANCE.terminal.maxBugs) {
           gameState.applyDelta({ progress: BALANCE.terminal.progress });
           this.showStatus('DEPLOY OK');
+          sfx.play('deploy');
         } else {
           gameState.applyDelta({ energy: BALANCE.terminal.failureEnergy, bugs: BALANCE.terminal.failureBugs });
           this.showStatus('DEPLOY FAILED');
+          sfx.play('crash');
+          this.cameras.main.shake(160, 0.006);
         }
         break;
     }
+    sfx.play('action');
+    if (gameState.bugs > before.bugs) {
+      sfx.play('bug');
+      this.cameras.main.shake(90, 0.003);
+    }
+    this.showFloatingDeltas(before);
     this.checkEnergy();
     this.hud.update();
   }
@@ -320,9 +354,11 @@ export class GameScene extends Phaser.Scene {
       this.collapsed = true;
       this.collapsingUntil = this.time.now + BALANCE.collapseDurationMs;
       gameState.applyDelta({ morale: -BALANCE.collapseMoraleLoss });
+      sfx.play('crash');
+      this.cameras.main.shake(240, 0.008);
       this.statusText?.destroy();
       this.statusText = this.add.text(this.player.x, this.player.y - 14, 'zzz', {
-        fontFamily: 'monospace', fontSize: '10px', color: '#aee7ff', backgroundColor: '#1b2638', padding: { x: 2, y: 1 },
+        fontFamily: 'Press Start 2P', fontSize: '10px', color: '#aee7ff', backgroundColor: '#1b2638', padding: { x: 2, y: 1 },
       }).setOrigin(0.5).setDepth(15);
     }
   }
@@ -330,7 +366,7 @@ export class GameScene extends Phaser.Scene {
   private showStatus(message: string): void {
     this.statusText?.destroy();
     this.statusText = this.add.text(160, 20, message, {
-      fontFamily: 'monospace', fontSize: '8px', color: '#ffe28a', backgroundColor: '#17202c', padding: { x: 3, y: 2 },
+      fontFamily: 'Press Start 2P', fontSize: '8px', color: '#ffe28a', backgroundColor: '#17202c', padding: { x: 3, y: 2 },
     }).setOrigin(0.5, 0).setDepth(16);
     this.time.delayedCall(1800, () => { if (!this.collapsed) { this.statusText?.destroy(); this.statusText = undefined; } });
   }
@@ -347,4 +383,27 @@ export class GameScene extends Phaser.Scene {
       clock: gameState.clock, cutFeatures: [...gameState.cutFeatures], history: [...gameState.history],
     } });
   }
+
+  private showFloatingDeltas(before: { progress: number; energy: number; morale: number; bugs: number }): void {
+    const changes = [
+      gameState.progress - before.progress,
+      gameState.energy - before.energy,
+      gameState.morale - before.morale,
+      gameState.bugs - before.bugs,
+    ].filter((delta) => delta !== 0);
+    changes.slice(0, 3).forEach((delta, index) => {
+      const floating = this.add.text(this.player.x, this.player.y - 12 - index * 7, `${delta > 0 ? '+' : ''}${delta}`, {
+        fontFamily: 'Press Start 2P', fontSize: '6px', color: delta > 0 ? '#80e0ae' : '#ff8585',
+        stroke: '#111827', strokeThickness: 2,
+      }).setOrigin(0.5).setDepth(30);
+      this.tweens.add({ targets: floating, y: floating.y - 12, alpha: 0, duration: 700, onComplete: () => floating.destroy() });
+    });
+  }
+
+  private readonly onTabBlur = (): void => { this.tabPaused = true; };
+  private readonly onTabFocus = (): void => {
+    this.tabPaused = false;
+    this.ignoreNextDelta = true;
+    this.input.keyboard?.resetKeys();
+  };
 }

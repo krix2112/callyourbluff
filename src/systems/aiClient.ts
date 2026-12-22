@@ -1,5 +1,5 @@
 import fallbackEvents from '../data/fallbackEvents.json';
-import { BALANCE } from '../data/balance';
+import { BALANCE, RECAP_LIMITS } from '../data/balance';
 import type { GameStats } from '../state/gameState';
 
 export type ApiSource = 'ai' | 'mock' | 'error';
@@ -39,6 +39,13 @@ export interface BossJudgeResult {
   source: ApiSource;
 }
 
+export interface RecapCopy {
+  headline: string;
+  postmortem: string;
+  tip: string;
+  source: ApiSource;
+}
+
 const REQUEST_TIMEOUT_MS = 6000;
 type FallbackEvent = { id: string; title: string; text: string; choices: Array<{ text: string; deltas: Omit<ActionResult, 'story' | 'source'> }> };
 const fallbackPool = fallbackEvents as FallbackEvent[];
@@ -57,6 +64,37 @@ const BOSS_FOLLOWUPS = [
   'What happens when that fails?', 'How would you measure success?', 'Can you show that now?',
   'What changed after feedback?', 'Why is that the right tradeoff?',
 ] as const;
+
+export async function generateRecap(
+  state: GameStats & { cutFeatures: string[] },
+  history: unknown[],
+  rank: { rank: string; title: string },
+): Promise<RecapCopy> {
+  try {
+    const response = await post({ mode: 'recap', state, history, rank });
+    const { headline, postmortem, tip } = response.payload;
+    if (response.source !== 'error' && typeof headline === 'string' && typeof postmortem === 'string' && typeof tip === 'string') {
+      console.log(`[AI] source=${response.source}`);
+      return {
+        headline: limitWords(headline, RECAP_LIMITS.headlineWords),
+        postmortem: limitWords(postmortem, RECAP_LIMITS.postmortemWords),
+        tip: limitWords(tip, RECAP_LIMITS.tipWords),
+        source: response.source,
+      };
+    }
+  } catch { /* Keep recap available when AI is missing or slow. */ }
+  console.log('[AI] source=error');
+  const eventTitles = history.flatMap((item) => isRecord(item) && typeof item.eventTitle === 'string' ? [item.eventTitle] : []).slice(-2);
+  const first = eventTitles[0] ?? 'the final build';
+  const second = eventTitles[1] ?? 'Demo Day';
+  const cutLine = state.cutFeatures.length ? ` Cutting ${state.cutFeatures[0]} helped keep the scope survivable.` : '';
+  return {
+    headline: `${rank.title}: One More Commit`,
+    postmortem: `The team faced ${first} and ${second}, then kept the demo moving with ${state.bugs} bugs on the board.${cutLine}`,
+    tip: 'Pick one risky feature early and rehearse the offline path.',
+    source: 'error',
+  };
+}
 
 export async function bossQuestion(state: GameStats & { cutFeatures?: string[] }, history: unknown[]): Promise<BossQuestion> {
   try {

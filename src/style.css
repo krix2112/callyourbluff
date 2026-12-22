@@ -1,3 +1,12 @@
 html, body, #app { width: 100%; height: 100%; margin: 0; }
-body { display: grid; place-items: center; overflow: hidden; background: #101522; }
-canvas { image-rendering: pixelated; }
+body {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #101522;
+  font-family: 'Press Start 2P', monospace;
+}
+#app { position: relative; display: grid; place-items: center; }
+canvas { image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; }
+input, button { font-family: 'Press Start 2P', monospace; }

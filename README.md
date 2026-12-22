@@ -39,6 +39,9 @@ To test missing-key fallback, temporarily move `.env.local` out of the project, 
 
 ## Controls
 
-- Title, Boss, and Recap scenes: press Space to advance.
+- Title scene: press Space to close the first-run guide, then Space again to start; press H to toggle the guide.
 - Game scene: move with arrow keys or WASD; use F2 to advance the clock, F3 to jump to the boss, and F4 to open a crisis event.
 - Crisis popup: choose with 1/2/3 or click, or type a move and press Enter. It auto-picks a small panic penalty after 10 seconds.
+- Demo Day: use arrow keys or W/S to move through the menu, then Enter/E; 1–4 are shortcuts. Type honest answers in the answer prompt. F5 restarts the fight.
+- Press M to mute or unmute the procedural sound effects. The audio context starts after the first key press.
+- Recap: click Copy to copy the share line, or press Enter to play again.

@@ -5,6 +5,10 @@ import { generateEvent, type CrisisEvent } from './aiClient';
 export class EventManager {
   private prefetched?: Promise<CrisisEvent>;
 
+  reset(): void {
+    this.prefetched = undefined;
+  }
+
   prefetch(state: GameStats, history: unknown[]): void {
     if (!this.prefetched) this.prefetched = generateEvent({ ...state }, [...history]);
   }

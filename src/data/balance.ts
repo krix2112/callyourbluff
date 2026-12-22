@@ -1,5 +1,6 @@
 /** Tunable station effects, timing, and player movement values. */
 export const DEBUG = true;
+export const RECAP_LIMITS = { headlineWords: 8, postmortemWords: 45, tipWords: 15 } as const;
 
 export const BALANCE = {
   playerSpeed: 72,
