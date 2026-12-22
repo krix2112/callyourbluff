@@ -1,4 +1,6 @@
 /** Tunable station effects, timing, and player movement values. */
+export const DEBUG = true;
+
 export const BALANCE = {
   playerSpeed: 72,
   actionDurationMs: 1500,

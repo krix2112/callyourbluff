@@ -155,7 +155,7 @@ export class GameScene extends Phaser.Scene {
     this.eventPopup = new EventPopup(event, {
       submit: async (action, choiceIndex, timedOut) => {
         const result = timedOut
-          ? { story: 'The timer expired; you mash the nearest button and the laptop looks concerned.', progress: -1, energy: -2, morale: -1, bugs: 0 }
+          ? { story: 'The timer expired; you mash the nearest button and the laptop looks concerned.', progress: -1, energy: -2, morale: -1, bugs: 0, source: 'error' as const }
           : await judgeAction(gameState, gameState.history, event, action, choiceIndex);
         gameState.applyDelta({ progress: result.progress, energy: result.energy, morale: result.morale, bugs: result.bugs });
         gameState.history.push({ eventTitle: event.title, action, story: result.story });

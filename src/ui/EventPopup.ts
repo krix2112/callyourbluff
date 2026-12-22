@@ -1,4 +1,5 @@
 import type { CrisisEvent, ActionResult } from '../systems/aiClient';
+import { DEBUG } from '../data/balance';
 
 export interface EventPopupCallbacks {
   submit(action: string, choiceIndex?: number, timedOut?: boolean): Promise<ActionResult>;
@@ -9,6 +10,7 @@ export interface EventPopupCallbacks {
 export class EventPopup {
   private readonly overlay: HTMLDivElement;
   private readonly card: HTMLElement;
+  private readonly sourceTag: HTMLSpanElement;
   private readonly status: HTMLDivElement;
   private readonly input: HTMLInputElement;
   private countdown = 10;
@@ -20,7 +22,10 @@ export class EventPopup {
     this.overlay = document.createElement('div');
     this.overlay.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;background:#080d16b8;z-index:1000;font-family:monospace;color:#f6f4e8;';
     this.card = document.createElement('section');
-    this.card.style.cssText = 'box-sizing:border-box;width:min(300px,94%);padding:12px;border:3px solid #9fb5ce;background:#17202c;box-shadow:4px 4px #080d16;image-rendering:pixelated;';
+    this.card.style.cssText = 'position:relative;box-sizing:border-box;width:min(300px,94%);padding:12px;border:3px solid #9fb5ce;background:#17202c;box-shadow:4px 4px #080d16;image-rendering:pixelated;';
+    this.sourceTag = document.createElement('span');
+    this.sourceTag.style.cssText = 'position:absolute;top:4px;right:6px;font:7px monospace;color:#7c8da0;';
+    this.updateSourceTag(event.source);
     const heading = document.createElement('h2');
     heading.textContent = event.title;
     heading.style.cssText = 'font-size:14px;margin:0 0 7px;color:#f6d365;';
@@ -51,7 +56,7 @@ export class EventPopup {
         void this.choose(this.input.value.trim());
       }
     });
-    this.card.append(heading, description, this.status, buttons, this.input);
+    this.card.append(this.sourceTag, heading, description, this.status, buttons, this.input);
     this.overlay.append(this.card);
     document.querySelector('#app')?.append(this.overlay);
     this.input.focus();
@@ -78,7 +83,7 @@ export class EventPopup {
     try {
       this.showResult(await this.callbacks.submit(action, choiceIndex));
     } catch {
-      this.showResult({ story: 'The judge service wandered off for coffee. The fallback saves the demo.', progress: 1, energy: -1, morale: 0, bugs: 0 });
+      this.showResult({ story: 'The judge service wandered off for coffee. The fallback saves the demo.', progress: 1, energy: -1, morale: 0, bugs: 0, source: 'error' });
     }
   }
 
@@ -90,7 +95,7 @@ export class EventPopup {
     try {
       this.showResult(await this.callbacks.submit('panic button mash', undefined, true));
     } catch {
-      this.showResult({ story: 'The timer expired; you mash the nearest button and the laptop looks concerned.', progress: -1, energy: -2, morale: -1, bugs: 0 });
+      this.showResult({ story: 'The timer expired; you mash the nearest button and the laptop looks concerned.', progress: -1, energy: -2, morale: -1, bugs: 0, source: 'error' });
     }
   }
 
@@ -101,7 +106,9 @@ export class EventPopup {
   }
 
   private showResult(result: ActionResult): void {
+    this.updateSourceTag(result.source);
     this.card.replaceChildren();
+    this.card.append(this.sourceTag);
     const story = document.createElement('p');
     story.textContent = result.story;
     story.style.cssText = 'font-size:11px;line-height:1.5;margin:0 0 10px;color:#f6d365;';
@@ -113,6 +120,11 @@ export class EventPopup {
     ].join('   ');
     this.card.append(story, deltas);
     window.setTimeout(() => this.close(), 2500);
+  }
+
+  private updateSourceTag(source: CrisisEvent['source'] | ActionResult['source']): void {
+    this.sourceTag.hidden = !DEBUG;
+    this.sourceTag.textContent = source === 'ai' ? 'AI' : 'FALLBACK';
   }
 
   private stopCountdown(): void {

@@ -4,7 +4,7 @@ A Phaser 3 + TypeScript browser game prototype with a procedural dev room and se
 
 ## Requirements
 
-- Node.js 20 or newer
+- Node.js 22.x
 - npm
 
 ## Run the game without the API
@@ -25,7 +25,15 @@ npm install
 npm run vercel:dev
 ```
 
-Vercel serves the Vite app and `/api/judge` together. Put `AI_API_KEY=...` in the ignored, server-only `.env.local` file. `AI_MODEL` is optional and defaults to `gemini-2.0-flash`. The key is read only by the Vercel function and is never bundled into client code.
+Vercel serves the Vite app and `/api/judge` together. Put `AI_API_KEY=...` in the ignored, server-only `.env.local` file. `AI_MODEL` is optional and defaults to `gemini-3.8-flash`. The key is read only by the Vercel function and is never bundled into client code.
+
+Check the key and model directly, without launching the game:
+
+```sh
+npm run test:ai
+```
+
+The check prints the selected model, HTTP status, and first 200 response characters. It never prints the key.
 
 To test missing-key fallback, temporarily move `.env.local` out of the project, restart `npm run vercel:dev`, and trigger an event. Restore `.env.local` and restart to return to AI mode. The API intentionally replies with mock data when no key is configured.
 
