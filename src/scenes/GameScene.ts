@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
 import { configurePixelScene } from '../config/render';
-import { BALANCE } from '../data/balance';
+import { BALANCE, DEBUG } from '../data/balance';
 import { ACHIEVEMENTS, CLOCK_JOKES, PANIC_LINES, PICKUP_DEFS, RUN_MODIFIERS, SPRINT_QUESTS, type PickupKind, type RunModifier, type SprintQuestDef } from '../data/content';
 import { gameState, saveLifetimeBrews } from '../state/gameState';
 import { EventManager } from '../systems/EventManager';
-import { judgeAction, type CrisisEvent } from '../systems/aiClient';
+import { judgeAction, resetAiQueueForNewRun, type CrisisEvent } from '../systems/aiClient';
 import { attachCrtHotkey, floatingText, hitStop, shakeCamera, spawnBugSplat, spawnConfetti, spawnSparkles, wipeToScene } from '../systems/juice';
 import { createPlaceholderTextures, TEXTURES } from '../systems/placeholderArt';
 import { createSeededRng } from '../systems/rng';
@@ -14,6 +14,7 @@ import { EventPopup } from '../ui/EventPopup';
 import { Hud } from '../ui/Hud';
 import { MinigameOverlay, type MinigameOutcome, type StationId } from '../ui/MinigameOverlay';
 import { ModifierOverlay } from '../ui/ModifierOverlay';
+import { QaCheatOverlay } from '../ui/QaCheatOverlay';
 
 interface Station {
   id: StationId;
@@ -99,6 +100,7 @@ export class GameScene extends Phaser.Scene {
   private eventPopup?: EventPopup;
   private minigame?: MinigameOverlay;
   private modifierOverlay?: ModifierOverlay;
+  private qaOverlay?: QaCheatOverlay;
   private eventLoading = false;
   private eventPrefetchStarted = false;
   private tabPaused = false;
@@ -143,7 +145,9 @@ export class GameScene extends Phaser.Scene {
   create(): void {
     configurePixelScene(this);
     attachCrtHotkey(this);
+    this.time.timeScale = 1;
     gameState.reset();
+    resetAiQueueForNewRun();
     this.rng = gameState.dailySeed ? createSeededRng(`run-${gameState.dailySeed}`) : Math.random;
     this.elapsedMs = 0;
     this.eventElapsedMs = 0;
@@ -194,15 +198,19 @@ export class GameScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-F4', this.triggerEvent, this);
     this.input.keyboard?.on('keydown-F2', this.jumpClockForward, this);
     this.input.keyboard?.on('keydown-P', this.triggerPanicButton, this);
+    if (DEBUG) this.input.keyboard?.on('keydown-F10', this.toggleQaCheat, this);
     this.konamiListener = (event) => this.handleKonamiKey(event);
     window.addEventListener('keydown', this.konamiListener);
     window.addEventListener('blur', this.onTabBlur);
     window.addEventListener('focus', this.onTabFocus);
     this.events.once('shutdown', () => {
+      this.time.timeScale = 1;
+      if (this.input.keyboard) this.input.keyboard.enabled = true;
       this.input.keyboard?.off('keydown-F3', this.jumpToBoss, this);
       this.input.keyboard?.off('keydown-F4', this.triggerEvent, this);
       this.input.keyboard?.off('keydown-F2', this.jumpClockForward, this);
       this.input.keyboard?.off('keydown-P', this.triggerPanicButton, this);
+      if (DEBUG) this.input.keyboard?.off('keydown-F10', this.toggleQaCheat, this);
       if (this.konamiListener) window.removeEventListener('keydown', this.konamiListener);
       window.removeEventListener('blur', this.onTabBlur);
       window.removeEventListener('focus', this.onTabFocus);
@@ -213,12 +221,16 @@ export class GameScene extends Phaser.Scene {
       this.minigame = undefined;
       this.modifierOverlay?.destroy();
       this.modifierOverlay = undefined;
+      this.qaOverlay?.destroy();
+      this.qaOverlay = undefined;
       this.mentorOverlay?.remove();
       this.mentorOverlay = undefined;
       this.clearPickups();
       this.clearFloorBugs();
       this.mentorSprite?.destroy();
       this.mentorSprite = undefined;
+      this.emoteBubble?.destroy();
+      this.emoteBubble = undefined;
     });
 
     this.openModifierPicker();
@@ -247,7 +259,7 @@ export class GameScene extends Phaser.Scene {
     if (!this.scene.isActive()) return;
     if (this.tabPaused) return;
     if (this.ignoreNextDelta) { this.ignoreNextDelta = false; delta = 0; }
-    const paused = Boolean(this.eventPopup || this.eventLoading || this.minigame || this.modifierOverlay || this.mentorOverlay);
+    const paused = Boolean(this.eventPopup || this.eventLoading || this.minigame || this.modifierOverlay || this.mentorOverlay || this.qaOverlay);
     if (!paused) this.updateClock(delta);
     if (this.elapsedMs >= BALANCE.roundDurationMs) { this.jumpToBoss(); return; }
     this.updateFinalWarning();
@@ -309,7 +321,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private triggerPanicButton(): void {
-    if (this.eventPopup || this.eventLoading || this.minigame || this.modifierOverlay || this.mentorOverlay) return;
+    if (this.eventPopup || this.eventLoading || this.minigame || this.modifierOverlay || this.mentorOverlay || this.qaOverlay) return;
     if (this.elapsedMs < this.panicReadyAtMs) {
       floatingText(this, this.player.x, this.player.y - 16, 'PANIC ON CD!', '#94b0c2');
       return;
@@ -472,7 +484,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private triggerEvent(): void {
-    if (this.eventPopup || this.eventLoading || this.minigame || this.modifierOverlay || this.mentorOverlay || this.collapsed || BALANCE.roundDurationMs - this.elapsedMs <= 20_000) return;
+    if (this.eventPopup || this.eventLoading || this.minigame || this.modifierOverlay || this.mentorOverlay || this.qaOverlay || this.collapsed || BALANCE.roundDurationMs - this.elapsedMs <= 20_000) return;
     this.eventElapsedMs = 0;
     this.eventPrefetchStarted = false;
     this.openNextEvent();
@@ -896,7 +908,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private startAction(station: Station): void {
-    if (this.minigame || this.eventPopup || this.eventLoading || this.modifierOverlay || this.mentorOverlay) return;
+    if (this.minigame || this.eventPopup || this.eventLoading || this.modifierOverlay || this.mentorOverlay || this.qaOverlay) return;
     if (station.id === 'coffee' && this.time.now < this.coffeeReadyAt) return;
     if (station.id === 'whiteboard' && gameState.cutFeatures.length >= BALANCE.whiteboard.maxCuts) return;
     if (this.input.keyboard) {
@@ -1214,6 +1226,42 @@ export class GameScene extends Phaser.Scene {
     changes.slice(0, 3).forEach((c, index) => {
       const good = c.inv ? c.d < 0 : c.d > 0;
       floatingText(this, this.player.x, this.player.y - 24 - index * 8, `${c.d > 0 ? '+' : ''}${c.d}${c.lbl}`, good ? '#80e0ae' : '#ff8585');
+    });
+  }
+
+  private toggleQaCheat(): void {
+    if (!DEBUG) return;
+    if (this.qaOverlay) {
+      this.qaOverlay.destroy();
+      this.qaOverlay = undefined;
+      if (this.input.keyboard) this.input.keyboard.enabled = true;
+      return;
+    }
+    if (this.input.keyboard) this.input.keyboard.enabled = false;
+    this.qaOverlay = new QaCheatOverlay({
+      fillStats: () => {
+        gameState.progress = 100; gameState.energy = 100; gameState.morale = 100; gameState.bugs = 0;
+        this.updateHud();
+      },
+      setSecretReady: () => {
+        gameState.progress = 98; gameState.energy = 90; gameState.morale = 90; gameState.bugs = 0;
+        this.updateHud();
+      },
+      spawnPickup: (kind) => this.spawnPickup(kind),
+      triggerMinigame: (stationId) => {
+        const station = this.stations.find((s) => s.id === stationId);
+        if (station) this.startAction(station);
+      },
+      jumpToBoss: () => this.jumpToBoss(),
+      triggerEvent: () => this.triggerEvent(),
+      triggerLunch: () => { this.lunchDone = false; this.elapsedMs = Math.max(this.elapsedMs, BALANCE.roundDurationMs * BALANCE.difficulty.lunchBreakRatio); this.checkMilestones(); },
+      triggerMentor: () => { this.mentorDone = false; this.startMentorWalkIn(); },
+    }, () => {
+      this.qaOverlay = undefined;
+      if (this.input.keyboard) {
+        this.input.keyboard.enabled = true;
+        this.input.keyboard.resetKeys();
+      }
     });
   }
 

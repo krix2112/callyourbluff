@@ -70,6 +70,7 @@ export class BossScene extends Phaser.Scene {
   create(data: BossSceneData = {}): void {
     configurePixelScene(this);
     attachCrtHotkey(this);
+    this.time.timeScale = 1;
     this.lifecycleToken += 1;
     this.ending = false;
 
@@ -140,9 +141,18 @@ export class BossScene extends Phaser.Scene {
         this.restartFight();
       }
     };
+    const onBlur = (): void => sfx.stopBossMusic();
+    const onFocus = (): void => { if (this.scene.isActive() && !this.ending) sfx.startBossMusic(this.phase); };
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
     window.addEventListener('keydown', this.keyHandler, true);
     this.events.once('shutdown', () => {
+      this.time.timeScale = 1;
+      if (this.input.keyboard) this.input.keyboard.enabled = true;
       sfx.stopBossMusic();
+      this.typeTimer?.remove(false);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
       window.removeEventListener('keydown', this.keyHandler, true);
       this.answerOverlay?.remove();
       this.answerOverlay = undefined;

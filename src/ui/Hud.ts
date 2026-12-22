@@ -121,7 +121,13 @@ export class Hud {
     }
     const toast = document.createElement('div');
     toast.style.cssText = `background:#1a1c2cee;border:3px solid ${accent};box-shadow:4px 4px #080d16;padding:10px 14px;color:#f4f4f4;max-width:300px;transition:opacity 0.25s,transform 0.25s;`;
-    toast.innerHTML = `<div style="font-size:10px;color:${accent};margin-bottom:4px;">${title}</div><div style="font-size:8px;color:#d6e1ef;line-height:1.4;">${subtitle}</div>`;
+    const heading = document.createElement('div');
+    heading.textContent = title;
+    heading.style.cssText = `font-size:10px;color:${accent};margin-bottom:4px;`;
+    const sub = document.createElement('div');
+    sub.textContent = subtitle;
+    sub.style.cssText = 'font-size:8px;color:#d6e1ef;line-height:1.4;';
+    toast.append(heading, sub);
     this.toastContainer.append(toast);
     window.setTimeout(() => {
       toast.style.opacity = '0';
