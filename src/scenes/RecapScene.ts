@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
+import { CAMPAIGN_LEVELS } from '../content/levels';
 import { configurePixelScene, isDebugMode } from '../config/render';
 import { fetchCrewRecap } from '../systems/aiClient';
 import { audio } from '../systems/audio';
 import { wipeSceneTo } from '../systems/fx';
 import { getTodaySeed } from '../systems/rng';
 import { createRun, defaultRunConfig, finalizeRunScore, getActiveRun } from '../systems/runState';
-import { appendRunHistory, saveLeaderboardEntry, unlockAchievement } from '../systems/save';
+import { appendRunHistory, recordLevelCompletion, saveLeaderboardEntry, unlockAchievement } from '../systems/save';
 import { makeButton, makePanel, openOverlay, pal, UI_FONT } from '../ui/kit/uiKit';
 
 function downloadCrewSharePng(opts: {
@@ -82,6 +83,22 @@ export class RecapScene extends Phaser.Scene {
     if (run.config.mode === 'full') unlockAchievement('full-marathon');
     if (run.bugsSquashed >= 5) unlockAchievement('bug-stomper');
 
+    // Campaign progression: XP, coins, level unlock, ghost save
+    const curLevelIdx = run.levelId ? CAMPAIGN_LEVELS.findIndex((l) => l.id === run.levelId) : -1;
+    const curLevel = curLevelIdx >= 0 ? CAMPAIGN_LEVELS[curLevelIdx] : undefined;
+    const nextLevel = curLevelIdx >= 0 && curLevelIdx + 1 < CAMPAIGN_LEVELS.length ? CAMPAIGN_LEVELS[curLevelIdx + 1] : undefined;
+    const coinsEarned = curLevel ? Math.round(curLevel.reward.coins * (0.4 + finalized.stars * 0.3)) : Math.round(40 + finalized.stars * 30);
+    const xpEarned = curLevel ? Math.round(curLevel.reward.xp * (0.4 + finalized.stars * 0.3)) : Math.round(60 + finalized.stars * 40);
+    const campRes = recordLevelCompletion({
+      levelId: run.levelId ?? 'freeplay',
+      unlockNextId: finalized.stars >= 1 ? nextLevel?.id : undefined,
+      stars: finalized.stars,
+      points: run.points,
+      coinsEarned,
+      xpEarned,
+      ghost: run.ghostSamples,
+    });
+
     const today = getTodaySeed();
     const lb = saveLeaderboardEntry({
       name: run.config.playerName,
@@ -138,7 +155,10 @@ export class RecapScene extends Phaser.Scene {
 
     const reveal = document.createElement('div');
     reveal.style.cssText = `font-size:8px;color:${c.gold};margin-bottom:10px;line-height:1.5;`;
-    reveal.textContent = `SLACKER REVEAL: ${slackerName}   |   OUTCOME: ${run.slackerOutcomeText}   |   TASKS: ${run.tasks.getCompletedCount()} DONE / ${run.tasks.getBrokenCount()} BROKEN`;
+    const lvlUp = campRes.leveledUp ? ` | LEVEL UP -> LVL ${campRes.progress.playerLevel}!` : '';
+    const unlk = campRes.unlockedNext && nextLevel ? ` | UNLOCKED ${nextLevel.id}!` : '';
+    reveal.textContent = `REWARD: +${coinsEarned}c +${xpEarned} XP${lvlUp}${unlk}\nSLACKER REVEAL: ${slackerName}   |   OUTCOME: ${run.slackerOutcomeText}   |   TASKS: ${run.tasks.getCompletedCount()} DONE / ${run.tasks.getBrokenCount()} BROKEN`;
+    reveal.style.whiteSpace = 'pre-wrap';
 
     // Review the Tape (Mistake Log)
     const tapeBox = document.createElement('div');
@@ -195,6 +215,21 @@ export class RecapScene extends Phaser.Scene {
       },
     });
     actions.append(pngBtn, copyBtn, playAgain, titleBtn);
+    if (nextLevel && (finalized.stars >= 1 || campRes.progress.unlockedLevels.includes(nextLevel.id))) {
+      actions.append(makeButton({
+        label: `NEXT: ${nextLevel.id} >>`, bg: c.gold, fg: c.outline, border: c.paper, fontSize: 9,
+        onClick: () => {
+          const nextRun = createRun({ ...defaultRunConfig, appearance: { ...defaultRunConfig.appearance }, seed: `lvl-${nextLevel.id}-${Date.now()}` });
+          nextRun.levelId = nextLevel.id;
+          nextRun.difficultyTier = nextLevel.defaultTier;
+          nextRun.targetPoints = nextLevel.targetPoints;
+          nextRun.durationSec = nextLevel.timeLimitSec;
+          this.overlay?.remove();
+          this.overlay = undefined;
+          wipeSceneTo(this, 'PerkDraftScene', { nextScene: 'BriefingScene' });
+        },
+      }));
+    }
 
     panel.append(hdr, postBox, reveal, tapeBox, lbBox, actions);
     ov.append(panel);

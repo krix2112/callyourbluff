@@ -7,6 +7,11 @@ import { CrewmateEntity } from '../entities/Crewmate';
 import { DeskEntity } from '../entities/Desk';
 import { JudgeEntity } from '../entities/Judge';
 import { PlayerEntity } from '../entities/Player';
+import { HALLUCINATING_AI_SUGGESTIONS } from '../content/aiSuggestions';
+import { getLevelDef, getWorldDef } from '../content/levels';
+import { PROBLEM_POOL } from '../content/problems';
+import { CURSE_LABELS, applyCounterSabotage, findRewindTarget, moraleToSpeedFactor, pickRandomCurse, pushRewindSnapshot, recordGhostSample, sampleGhostPosition, stepLowGravity, tickRivals } from '../systems/CampaignSystems';
+import { loadCampaign } from '../systems/save';
 import { createMinigameRunner } from '../minigames';
 import type { MinigameRunner } from '../minigames/types';
 import { judgeRadioMove } from '../systems/aiClient';
@@ -65,6 +70,14 @@ export class HallScene extends Phaser.Scene {
   private tutorialActive = false;
   private tutorialBanner?: HTMLDivElement;
   private radioShown = false;
+  private velX = 0;
+  private velY = 0;
+  private ghostSprite?: Phaser.GameObjects.Sprite;
+  private ghostPlayback: Array<{ t: number; x: number; y: number }> = [];
+  private perksEl?: HTMLDivElement;
+  private rivalEl?: HTMLDivElement;
+  private meterEl?: HTMLDivElement;
+  private incidentTimer = 0;
 
   constructor() { super('HallScene'); }
 
@@ -114,7 +127,16 @@ export class HallScene extends Phaser.Scene {
     this.visionMask = this.add.graphics().setDepth(90).setScrollFactor(0);
 
     this.cursors = this.input.keyboard!.createCursorKeys();
-    this.keys = this.input.keyboard!.addKeys('W,A,S,D,E,R,F,M,N,V,TAB,F10') as Record<string, Phaser.Input.Keyboard.Key>;
+    this.keys = this.input.keyboard!.addKeys('W,A,S,D,E,R,F,M,N,V,Z,TAB,F10') as Record<string, Phaser.Input.Keyboard.Key>;
+    this.velX = 0;
+    this.velY = 0;
+    this.incidentTimer = 0;
+    this.ghostPlayback = this.run.levelId ? (loadCampaign().ghostRuns[this.run.levelId] ?? []) : [];
+    if (this.ghostPlayback.length > 0) {
+      this.ghostSprite = this.add.sprite(this.player.x, this.player.y, 'cc-player-down-0').setAlpha(0.38).setTint(0x73eff7).setDepth(12);
+    } else {
+      this.ghostSprite = undefined;
+    }
 
     this.buildHud();
     this.tutorialActive = !isTutorialDone() && this.run.elapsedSec < 5;
@@ -228,6 +250,8 @@ export class HallScene extends Phaser.Scene {
       if (Phaser.Input.Keyboard.JustDown(this.keys.E)) this.handleInteract();
       if (Phaser.Input.Keyboard.JustDown(this.keys.R)) this.tryStandup();
       if (Phaser.Input.Keyboard.JustDown(this.keys.F)) this.tryAssist();
+      if (Phaser.Input.Keyboard.JustDown(this.keys.Z)) this.tryGitRewind();
+      this.updateCampaignSystems(dtSec);
     }
 
     // Visual sync runs smoothly every frame
@@ -294,6 +318,7 @@ export class HallScene extends Phaser.Scene {
   private handleMovement(dtSec: number, dtMs: number): void {
     let dx = Number(this.cursors.right.isDown || this.keys.D.isDown) - Number(this.cursors.left.isDown || this.keys.A.isDown);
     let dy = Number(this.cursors.down.isDown || this.keys.S.isDown) - Number(this.cursors.up.isDown || this.keys.W.isDown);
+    if (this.run.activeCurse === 'reversed_controls') { dx = -dx; dy = -dy; }
     if (dx !== 0 || dy !== 0) {
       if (Math.abs(dx) >= Math.abs(dy)) this.player.facing = dx < 0 ? 'left' : 'right';
       else this.player.facing = dy < 0 ? 'up' : 'down';
@@ -304,12 +329,25 @@ export class HallScene extends Phaser.Scene {
     const ty = Math.floor(this.player.y / HALL_TILE);
     const curRoom = getRoomAtTile(tx, ty);
     const inSpill = this.run.events.active?.type === 'coffee_spill' && curRoom?.id === this.run.events.active.spillRoomId;
-    const speed = CREW_BALANCE.hall.playerSpeed * (inSpill ? CREW_BALANCE.hall.spillSlowFactor : 1);
+    const moraleFactor = moraleToSpeedFactor(this.run.morale);
+    const speed = CREW_BALANCE.hall.playerSpeed * moraleFactor * (inSpill ? CREW_BALANCE.hall.spillSlowFactor : 1);
 
-    const nx = this.player.x + dx * speed * dtSec;
-    const ny = this.player.y + dy * speed * dtSec;
-    if (this.canWalkAt(nx, this.player.y)) this.player.setPosition(nx, this.player.y);
-    if (this.canWalkAt(this.player.x, ny)) this.player.setPosition(this.player.x, ny);
+    const lvl = this.run.levelId ? getLevelDef(this.run.levelId) : undefined;
+    const world = lvl ? getWorldDef(lvl.worldIndex) : undefined;
+    if (world?.lowGravity) {
+      const nv = stepLowGravity(this.velX, this.velY, dx, dy, dtSec, speed * 1.15);
+      this.velX = nv.vx;
+      this.velY = nv.vy;
+      const nx = this.player.x + this.velX * dtSec;
+      const ny = this.player.y + this.velY * dtSec;
+      if (this.canWalkAt(nx, this.player.y)) this.player.setPosition(nx, this.player.y); else this.velX = 0;
+      if (this.canWalkAt(this.player.x, ny)) this.player.setPosition(this.player.x, ny); else this.velY = 0;
+    } else {
+      const nx = this.player.x + dx * speed * dtSec;
+      const ny = this.player.y + dy * speed * dtSec;
+      if (this.canWalkAt(nx, this.player.y)) this.player.setPosition(nx, this.player.y);
+      if (this.canWalkAt(this.player.x, ny)) this.player.setPosition(this.player.x, ny);
+    }
 
     const moving = dx !== 0 || dy !== 0;
     this.player.updateAnim(moving, dtMs);
@@ -441,9 +479,15 @@ export class HallScene extends Phaser.Scene {
       let gained = 0;
       if (res.success) {
         this.run.tasks.completeTask(task.id, this.run.config.playerName);
-        gained = breakdown.total + (task.isBonus ? CREW_BALANCE.tasks.bonusObjectivePoints : 0);
+        const curseMult = this.run.activeCurse ? 2 : 1;
+        gained = (breakdown.total + (task.isBonus ? CREW_BALANCE.tasks.bonusObjectivePoints : 0)) * curseMult;
         if (task.isBonus) this.run.bonusCompleted += 1;
         this.run.points += gained;
+        this.run.oxygen = Math.min(100, this.run.oxygen + 18);
+        this.run.power = Math.min(100, this.run.power + 16);
+        this.run.hype = Math.min(100, this.run.hype + 6);
+        this.run.sabotageAmmo += 1;
+        this.maybeApplyCursedTask();
         this.particles.burst(desk.x, desk.y - 6, [0xa7f070, 0xffcd5a, 0x73eff7], 14);
         fxHitStop(this, 50);
         fxFloatText(this, desk.x, desk.y - 18, `+${gained} PTS`, '#a7f070');
@@ -679,19 +723,233 @@ export class HallScene extends Phaser.Scene {
 
     // Bottom-right action buttons
     const br = document.createElement('div');
-    br.style.cssText = 'position:absolute;bottom:10px;right:10px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;pointer-events:auto;';
+    br.style.cssText = 'position:absolute;bottom:10px;right:10px;display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;pointer-events:auto;';
     br.append(
-      makeButton({ label: 'USE [E]', bg: c.forest, border: c.lime, fontSize: 8, padding: '6px 8px', onClick: () => this.handleInteract() }),
-      makeButton({ label: 'STANDUP [R]', bg: c.crimson, border: c.coral, fontSize: 8, padding: '6px 8px', onClick: () => this.tryStandup() }),
-      makeButton({ label: 'ASSIST [F]', bg: c.teal, border: c.mint, fontSize: 8, padding: '6px 8px', onClick: () => this.tryAssist() }),
-      makeButton({ label: 'MAP [M]', bg: c.navy, border: c.sky, fontSize: 8, padding: '6px 8px', onClick: () => this.toggleMap() }),
-      makeButton({ label: 'NOTES [N]', bg: c.charcoal, border: c.gold, fontSize: 8, padding: '6px 8px', onClick: () => this.openNotebook() }),
-      makeButton({ label: 'SET', bg: c.charcoal, border: c.silver, fontSize: 8, padding: '6px 8px', onClick: () => this.openSettings() }),
+      makeButton({ label: 'USE [E]', bg: c.forest, border: c.lime, fontSize: 8, padding: '6px 7px', onClick: () => this.handleInteract() }),
+      makeButton({ label: 'REWIND [Z]', bg: c.plum, border: c.pink, fontSize: 8, padding: '6px 7px', onClick: () => this.tryGitRewind() }),
+      makeButton({ label: 'STANDUP [R]', bg: c.crimson, border: c.coral, fontSize: 8, padding: '6px 7px', onClick: () => this.tryStandup() }),
+      makeButton({ label: 'ASSIST [F]', bg: c.teal, border: c.mint, fontSize: 8, padding: '6px 7px', onClick: () => this.tryAssist() }),
+      makeButton({ label: 'MAP [M]', bg: c.navy, border: c.sky, fontSize: 8, padding: '6px 7px', onClick: () => this.toggleMap() }),
+      makeButton({ label: 'NOTES [N]', bg: c.charcoal, border: c.gold, fontSize: 8, padding: '6px 7px', onClick: () => this.openNotebook() }),
+      makeButton({ label: 'SET', bg: c.charcoal, border: c.silver, fontSize: 8, padding: '6px 7px', onClick: () => this.openSettings() }),
     );
 
-    root.append(tl, tc, tr, this.bannerEl, br);
+    // Bottom-left compact meters (morale/O2/perks/rivals)
+    const bl = document.createElement('div');
+    bl.style.cssText = `position:absolute;bottom:10px;left:10px;display:grid;gap:4px;pointer-events:auto;max-width:250px;`;
+    this.meterEl = document.createElement('div');
+    this.meterEl.style.cssText = `background:${c.ink}e0;border:2px solid ${c.silver};padding:5px 8px;font-size:8px;color:${c.mint};line-height:1.4;`;
+    this.perksEl = document.createElement('div');
+    this.perksEl.style.cssText = `font-size:8px;color:${c.gold};background:${c.ink}d0;padding:3px 6px;display:none;`;
+    this.rivalEl = document.createElement('div');
+    this.rivalEl.style.cssText = `background:${c.ink}e0;border:2px solid ${c.pink};padding:5px 8px;font-size:8px;color:${c.paper};line-height:1.4;display:none;cursor:pointer;`;
+    this.rivalEl.title = 'Click to counter-sabotage leading rival!';
+    this.rivalEl.addEventListener('click', () => this.triggerCounterSabotage());
+    bl.append(this.rivalEl, this.perksEl, this.meterEl);
+
+    root.append(tl, tc, tr, this.bannerEl, bl, br);
     (document.querySelector('#app') ?? document.body).append(root);
     this.hudRoot = root;
+  }
+
+  private updateCampaignSystems(dtSec: number): void {
+    // 1. Rewind snapshot ring buffer & ghost recording
+    pushRewindSnapshot(this.run.rewindSnapshots, {
+      elapsedSec: this.run.elapsedSec,
+      points: this.run.points,
+      combo: this.run.combo,
+      playerX: this.player.x,
+      playerY: this.player.y,
+      morale: this.run.morale,
+    });
+    recordGhostSample(this.run.ghostSamples, this.run.elapsedSec, this.player.x, this.player.y);
+    if (this.ghostSprite && this.ghostPlayback.length > 0) {
+      const gp = sampleGhostPosition(this.ghostPlayback, this.run.elapsedSec);
+      if (gp) this.ghostSprite.setPosition(gp.x, gp.y);
+    }
+
+    // 2. Active curse expiry
+    if (this.run.activeCurse && this.run.elapsedSec >= this.run.curseEndsAtSec) {
+      this.run.activeCurse = null;
+      this.cameras.main.setAngle(0);
+      showToast('CURSE LIFTED', 'Back to normal!', '#a7f070', 1800);
+    }
+
+    // 3. Level/World signature mechanics
+    const lvl = this.run.levelId ? getLevelDef(this.run.levelId) : undefined;
+    const world = lvl ? getWorldDef(lvl.worldIndex) : undefined;
+    const ratio = this.run.elapsedSec / Math.max(1, this.run.durationSec);
+
+    // Mid-run Pivot (Level 2-2 or CTO tier)
+    if (!this.run.pivotDone && ratio >= 0.48 && (lvl?.id === '2-2' || lvl?.id === '4-3' || this.run.difficultyTier === 'cto')) {
+      this.run.pivotDone = true;
+      const alt = this.run.rng.pick(PROBLEM_POOL);
+      this.run.problem = { ...alt, requiredPoints: this.run.targetPoints, source: 'error' };
+      this.run.tasks.spawnTask(this.run.elapsedSec, undefined, true);
+      audio.play('chaos');
+      this.setBanner(`PIVOT! New brief: ${alt.title.toUpperCase()}!`);
+      showToast('MID-RUN PIVOT!', `New goal: ${alt.title} (bonus task spawned!)`, '#ffcd5a', 3800);
+    }
+
+    // World 2 Startup Runway burn
+    if (world?.hasRunway) {
+      this.run.runwayCash = Math.max(0, this.run.runwayCash - dtSec * 3.8);
+    }
+
+    // World 5 Orbital Station O2 & Power decay
+    if (world?.lowGravity) {
+      this.run.oxygen = Math.max(10, this.run.oxygen - dtSec * 0.9);
+      this.run.power = Math.max(10, this.run.power - dtSec * 0.7);
+    }
+
+    // Incident Response War Room Boss (2-B)
+    if (lvl?.bossKind === 'incident') {
+      this.incidentTimer += dtSec;
+      if (this.incidentTimer >= 4) {
+        this.incidentTimer = 0;
+        const loss = 1 + this.run.tasks.getBrokenCount();
+        this.run.customersLost += loss;
+        this.setBanner(`WAR ROOM ALERT! LOST CUSTOMERS: ${this.run.customersLost}`);
+      }
+    }
+
+    // World 4+ Rival Teams live race
+    if (world?.hasRivals || this.run.difficultyTier === 'cto') {
+      const ev = tickRivals(this.run.rivals, dtSec, this.run.rng);
+      if (ev.sabotage && ev.by) {
+        audio.play('chaos');
+        if (ev.sabotage === 'rumor') this.run.morale = Math.max(15, this.run.morale - 14);
+        showToast('RIVAL SABOTAGE!', `${ev.by} launched ${ev.sabotage.replace('_', ' ')}!`, '#e67eb5', 2800);
+      }
+      if (this.rivalEl) {
+        this.rivalEl.style.display = 'block';
+        const top = [...this.run.rivals].sort((a, b) => b.points - a.points).slice(0, 2);
+        this.rivalEl.textContent = `RIVALS (AMMO ${this.run.sabotageAmmo}): ${top.map((r) => `${r.name.slice(0, 6)} ${Math.round(r.points)}`).join(' | ')}`;
+      }
+    }
+
+    // Update bottom-left meters
+    if (this.meterEl) {
+      const extras: string[] = [`MORALE ${Math.round(this.run.morale)}%`, `Z-REWIND:${this.run.rewindCharges}`];
+      if (world?.hasRunway) extras.push(`$${Math.round(this.run.runwayCash)}k`);
+      if (world?.lowGravity) extras.push(`O2:${Math.round(this.run.oxygen)}%`);
+      if (lvl?.bossKind === 'incident') extras.push(`LOST:${this.run.customersLost}`);
+      this.meterEl.textContent = extras.join('  ');
+    }
+    if (this.perksEl) {
+      if (this.run.activePerks.length > 0) {
+        this.perksEl.style.display = 'block';
+        this.perksEl.textContent = `PERKS: ${this.run.activePerks.map((p) => p.name.split(' ')[0]).join(', ')}`;
+      } else {
+        this.perksEl.style.display = 'none';
+      }
+    }
+
+    // Low morale Panic recovery hint / Pizza Party chance
+    if (this.run.morale < 30 && this.run.rng.chance(dtSec * 0.04)) {
+      this.run.morale = 100;
+      audio.play('perfect');
+      showToast('PIZZA PARTY!', 'Morale reset to 100%! Back to speed!', '#ffcd5a', 2600);
+    }
+
+    // World 3+ Hallucinating AI popup once mid-run
+    if (world?.hasHallucinatingAi && !this.run.midPerkDraftDone && ratio >= 0.35 && !this.modal && !this.activeRunner) {
+      this.run.midPerkDraftDone = true;
+      this.openHallucinatingAiPrompt();
+    }
+  }
+
+  private tryGitRewind(): void {
+    if (this.run.rewindCharges <= 0) {
+      showToast('NO REWINDS LEFT', 'Buy extra Git Rewind in Shop!', '#94b0c2', 1600);
+      return;
+    }
+    const snap = findRewindTarget(this.run.rewindSnapshots, this.run.elapsedSec, 15);
+    if (!snap) return;
+    this.run.rewindCharges -= 1;
+    this.run.elapsedSec = snap.elapsedSec;
+    this.run.points = snap.points;
+    this.run.combo = snap.combo;
+    this.run.morale = snap.morale;
+    this.player.setPosition(snap.playerX, snap.playerY);
+    this.particles.burst(snap.playerX, snap.playerY, [0xe67eb5, 0x73eff7, 0xffcd5a], 16);
+    fxShake(this, 0.005, 160);
+    audio.play('clue');
+    showToast('GIT REWIND [Z]!', 'Reverted ~15s (mistake-free)!', '#e67eb5', 2600);
+  }
+
+  private triggerCounterSabotage(): void {
+    if (this.run.sabotageAmmo <= 0) {
+      showToast('NO AMMO', 'Finish tasks to earn counter-sabotage ammo!', '#94b0c2', 1600);
+      return;
+    }
+    this.run.sabotageAmmo -= 1;
+    const hit = applyCounterSabotage(this.run.rivals);
+    audio.play('perfect');
+    showToast('COUNTER-SABOTAGE!', `Dropped ${hit.targetName} by -${hit.delta} pts!`, '#a7f070', 2200);
+  }
+
+  private openHallucinatingAiPrompt(): void {
+    const sug = this.run.rng.pick(HALLUCINATING_AI_SUGGESTIONS);
+    const c = pal();
+    const ov = openOverlay(1460);
+    const panel = makePanel(18, c.mint);
+    panel.style.width = 'min(620px, 94%)';
+    const h = document.createElement('h2');
+    h.textContent = 'SERVER-ROOM AI ASSISTANT';
+    h.style.cssText = `font-size:12px;color:${c.gold};margin:0 0 8px;`;
+    const p = document.createElement('p');
+    p.textContent = `"${sug.text}"`;
+    p.style.cssText = `font-size:10px;color:${c.paper};line-height:1.6;margin:0 0 14px;background:${c.slateDark};padding:10px;border:2px solid ${c.slate};`;
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;';
+    row.append(
+      makeButton({
+        label: 'ACCEPT ADVICE', bg: c.forest, border: c.lime, fontSize: 9,
+        onClick: () => {
+          this.closeModal();
+          if (sug.isHallucination) {
+            this.run.points = Math.max(0, this.run.points - 70);
+            this.run.mistakes.record('wrong_fix', 'Hallucinating AI', this.run.elapsedSec, sug.tell);
+            audio.play('error');
+            showToast('HALLUCINATION!', `-70 pts! (${sug.tell})`, '#ef6f57', 3400);
+          } else {
+            this.run.points += 110;
+            this.run.sabotageAmmo += 1;
+            audio.play('perfect');
+            showToast('LEGIT TIP!', `+110 pts +1 ammo! (${sug.tell})`, '#a7f070', 3000);
+          }
+        },
+      }),
+      makeButton({
+        label: 'REJECT (SUSPICIOUS)', bg: c.crimson, border: c.coral, fontSize: 9,
+        onClick: () => {
+          this.closeModal();
+          if (sug.isHallucination) {
+            this.run.points += 90;
+            audio.play('perfect');
+            showToast('NICE CATCH!', `Rejected hallucination! +90 pts`, '#a7f070', 3000);
+          } else {
+            audio.play('click');
+            showToast('PLAYED SAFE', `That one was actually real (${sug.tell})`, '#ffcd5a', 2600);
+          }
+        },
+      }),
+    );
+    panel.append(h, p, row);
+    ov.append(panel);
+    this.modal = ov;
+  }
+
+  private maybeApplyCursedTask(): void {
+    const lvl = this.run.levelId ? getLevelDef(this.run.levelId) : undefined;
+    if (lvl && lvl.worldIndex >= 3 && this.run.rng.chance(0.18) && !this.run.activeCurse) {
+      const curse = pickRandomCurse(this.run.rng);
+      this.run.activeCurse = curse;
+      this.run.curseEndsAtSec = this.run.elapsedSec + 10;
+      if (curse === 'screen_flip') this.cameras.main.setAngle(180);
+      showToast('CURSED TASK!', `${CURSE_LABELS[curse]} — 2x points!`, '#b8374b', 2800);
+    }
   }
 
   private updateHud(): void {
