@@ -6,3 +6,7 @@ dist
 *.tsbuildinfo
 .vercel
 .vercel-cli
+
+qa-screens/
+test-results/
+playwright-report/

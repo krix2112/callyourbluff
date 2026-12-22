@@ -110,14 +110,16 @@ async function queuedPost(mode: string, body: Record<string, unknown>, cacheKey:
         body: JSON.stringify({ ...body, mode }),
         signal: controller.signal,
       });
-      if (res.status === 429) {
+      if (res.status === 429 || res.status === 404 || res.status >= 500) {
         backoffUntil = Date.now() + CREW_BALANCE.ai.backoffOnLimitMs;
-        throw new Error('rate-limited');
+        throw new Error(`ai-unavailable-${res.status}`);
       }
       if (!res.ok) throw new Error(`http-${res.status}`);
       const payload = (await res.json()) as Record<string, unknown>;
       const source: ApiSource = payload.source === 'ai' || payload.source === 'mock' ? payload.source : 'error';
-      if (source !== 'error') {
+      if (source === 'error') {
+        backoffUntil = Date.now() + CREW_BALANCE.ai.backoffOnLimitMs;
+      } else {
         if (cache.size >= CREW_BALANCE.ai.maxCacheEntries) {
           const oldest = cache.keys().next().value;
           if (oldest !== undefined) cache.delete(oldest);
@@ -126,9 +128,8 @@ async function queuedPost(mode: string, body: Record<string, unknown>, cacheKey:
       }
       return { payload, source };
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        backoffUntil = Date.now() + CREW_BALANCE.ai.backoffOnLimitMs;
-      }
+      // Back off immediately on network errors/timeouts/404s so offline mode stays snappy.
+      backoffUntil = Date.now() + CREW_BALANCE.ai.backoffOnLimitMs;
       throw err;
     } finally {
       clearTimeout(timer);

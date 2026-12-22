@@ -97,6 +97,7 @@ export function createRun(cfg: RunConfig): ActiveRunState {
   const targetPoints = Math.round(modeCfg.targetPoints * diffCfg.targetMult);
   const baseProblem = rng.pick(PROBLEM_POOL);
 
+  const crew = new CrewAISystem(rng, diffCfg.botSkillBonus);
   const run: ActiveRunState = {
     config: { ...cfg, seed },
     rng,
@@ -108,7 +109,7 @@ export function createRun(cfg: RunConfig): ActiveRunState {
     combo: 1,
     maxCombo: 1,
     tasks: new TaskManager(rng, cfg.mode),
-    crew: new CrewAISystem(rng, diffCfg.botSkillBonus),
+    crew,
     events: new EventDirector(rng, diffCfg.eventIntervalMult),
     mistakes: new MistakeLog(),
     taskStats: [],
@@ -120,7 +121,7 @@ export function createRun(cfg: RunConfig): ActiveRunState {
     meetingsUsed: 0,
     standupReadyAtSec: 0,
     slackerCaught: null,
-    slackerOutcomeText: 'the slacker slipped away unnoticed',
+    slackerOutcomeText: crew.slackerId ? 'the slacker slipped away unnoticed' : 'a clean sprint with no slacker',
     bugsSquashed: 0,
     assistsDone: 0,
     bonusCompleted: 0,

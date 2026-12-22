@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { configureScrollingScene, isDebugMode } from '../config/render';
+import { configureScrollingScene, isDebugMode, makeWorldLabel } from '../config/render';
 import { CREW_BALANCE } from '../data/balance';
 import { HALL_COLS, HALL_DESKS, HALL_PROPS, HALL_ROOMS, HALL_ROWS, HALL_TILE, HALL_WORLD_H, HALL_WORLD_W, buildWalkGrid, getRoomAtTile } from '../content/hallMap';
 import { JUDGES } from '../content/roster';
@@ -256,12 +256,10 @@ export class HallScene extends Phaser.Scene {
       }
     }
 
-    // Room lighting tints + crisp floor plaques
+    // Room lighting tints + crisp compact floor plaques
     for (const r of HALL_ROOMS) {
       this.add.rectangle((r.x + r.w / 2) * HALL_TILE, (r.y + r.h / 2) * HALL_TILE, r.w * HALL_TILE, r.h * HALL_TILE, r.tint, r.tintAlpha).setDepth(3);
-      this.add.text((r.x + r.w / 2) * HALL_TILE, (r.y + 0.9) * HALL_TILE, r.name.toUpperCase(), {
-        fontFamily: 'Press Start 2P', fontSize: '8px', color: '#f4f5f0', backgroundColor: '#0f1019', padding: { x: 2, y: 1 },
-      }).setOrigin(0.5).setDepth(5).setAlpha(0.75);
+      makeWorldLabel(this, (r.x + r.w / 2) * HALL_TILE, (r.y + 1.1) * HALL_TILE, r.name.toUpperCase(), '#f4f5f0', '#0f1019', 5).setAlpha(0.8);
     }
   }
 
@@ -272,15 +270,15 @@ export class HallScene extends Phaser.Scene {
       if (p.kind === 'standup') {
         this.add.image(x, y, WORLD_TEX.standupTable).setDepth(10);
         this.tablePos = { x, y };
-        this.add.text(x, y - 19, '[R] STANDUP', { fontFamily: 'Press Start 2P', fontSize: '8px', color: '#ffcd5a', backgroundColor: '#0f1019', padding: { x: 1, y: 1 } }).setOrigin(0.5, 1).setDepth(18);
+        makeWorldLabel(this, x, y - 18, '[R] STANDUP', '#ffcd5a', '#0f1019', 18);
       } else if (p.kind === 'board') {
         this.add.image(x, y, WORLD_TEX.teamBoard).setDepth(10);
         this.boardPos = { x, y };
-        this.add.text(x, y - 13, '[E] BOARD', { fontFamily: 'Press Start 2P', fontSize: '8px', color: '#73eff7', backgroundColor: '#0f1019', padding: { x: 1, y: 1 } }).setOrigin(0.5, 1).setDepth(18);
+        makeWorldLabel(this, x, y - 12, '[E] BOARD', '#73eff7', '#0f1019', 18);
       } else if (p.kind === 'router') {
         this.add.image(x, y, WORLD_TEX.router).setDepth(10);
         this.routerPos = { x, y };
-        this.add.text(x, y - 11, '[E] ROUTER', { fontFamily: 'Press Start 2P', fontSize: '8px', color: '#a7f070', backgroundColor: '#0f1019', padding: { x: 1, y: 1 } }).setOrigin(0.5, 1).setDepth(18);
+        makeWorldLabel(this, x, y - 10, '[E] ROUTER', '#a7f070', '#0f1019', 18);
       } else if (p.kind === 'espresso') {
         this.add.image(x, y, WORLD_TEX.espresso).setDepth(10);
       } else if (p.kind === 'couch') {
@@ -640,7 +638,7 @@ export class HallScene extends Phaser.Scene {
 
     // Top-left collapsible Task List + Team Task Bar
     const tl = document.createElement('div');
-    tl.style.cssText = `position:absolute;top:10px;left:10px;width:236px;pointer-events:auto;background:${c.ink}e0;border:3px solid ${c.silver};padding:8px;box-shadow:3px 3px 0 ${c.outline};`;
+    tl.style.cssText = `position:absolute;top:10px;left:10px;width:270px;pointer-events:auto;background:${c.ink}e0;border:3px solid ${c.silver};padding:8px;box-shadow:3px 3px 0 ${c.outline};`;
     const tlHdr = document.createElement('div');
     tlHdr.style.cssText = `display:flex;justify-content:space-between;align-items:center;font-size:8px;color:${c.gold};cursor:pointer;margin-bottom:5px;`;
     tlHdr.textContent = 'TEAM TASKS [-]';
@@ -715,7 +713,7 @@ export class HallScene extends Phaser.Scene {
       this.run.tasks.getOpen().slice(0, 5).forEach((t) => {
         const line = document.createElement('div');
         line.style.color = t.status === 'broken' ? '#ef6f57' : t.isBonus ? '#ffcd5a' : '#f4f5f0';
-        line.textContent = `${t.status === 'broken' ? '!' : '•'} ${t.desk.toUpperCase()}: ${t.title.slice(0, 16)}`;
+        line.textContent = `${t.status === 'broken' ? '!' : '•'} ${t.desk.toUpperCase()}: ${t.title.slice(0, 22)}`;
         this.taskListBody!.append(line);
       });
     }
@@ -884,6 +882,7 @@ export class HallScene extends Phaser.Scene {
     const runAndClose = (fn: () => void): void => { this.closeModal(); fn(); };
     grid.append(
       makeButton({ label: 'FILL POINTS (+900)', fontSize: 8, onClick: () => runAndClose(() => { this.run.points += 900; }) }),
+      makeButton({ label: 'OPEN DEBUG TASK', fontSize: 8, onClick: () => runAndClose(() => { const d = this.desks.find((x) => x.spec.deskType === 'debug'); const t = this.run.tasks.getOpenForDesk('debug') ?? this.run.tasks.spawnTask(this.run.elapsedSec, 'debug'); if (d && t) this.launchDeskMinigame(d, t.id); }) }),
       makeButton({ label: 'FORCE JUDGE VISIT', fontSize: 8, onClick: () => runAndClose(() => { this.transitioning = true; wipeSceneTo(this, 'InterviewScene', { judgeId: 'tech', returnScene: 'HallScene' }); }) }),
       makeButton({ label: 'FORCE STANDUP', fontSize: 8, onClick: () => runAndClose(() => { this.transitioning = true; wipeSceneTo(this, 'MeetingScene'); }) }),
       makeButton({ label: 'GO DEMO DAY', fontSize: 8, onClick: () => runAndClose(() => this.goDemoDay()) }),
