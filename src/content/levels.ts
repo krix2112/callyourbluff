@@ -31,7 +31,7 @@ export const DIFFICULTY_TIERS: readonly DifficultyTierSpec[] = [
   {
     id: 'intern', label: 'INTERN', rank: 1,
     desc: '3 task types, big hints, no slacker, forgiving judge',
-    targetMult: 0.72, timeMult: 1.25, slackerProbFloor: 0, chaosMult: 1.65,
+    targetMult: 0.65, timeMult: 1.25, slackerProbFloor: 0, chaosMult: 1.65,
     mistakeMult: 0.5, judgeStrictness: 0.65, hintsEnabled: true, hintCostPoints: 0,
     autoExplain: true, tasksExpire: false, fogVision: false, rivalTeams: false,
     midRunPivot: false, oneLifeDeploy: false, dualHazards: false,
@@ -39,7 +39,7 @@ export const DIFFICULTY_TIERS: readonly DifficultyTierSpec[] = [
   {
     id: 'junior', label: 'JUNIOR', rank: 2,
     desc: 'Core desks, 50% slacker, normal chaos, 1 judge',
-    targetMult: 1.0, timeMult: 1.0, slackerProbFloor: 0.5, chaosMult: 1.0,
+    targetMult: 0.85, timeMult: 1.0, slackerProbFloor: 0.5, chaosMult: 1.0,
     mistakeMult: 1.0, judgeStrictness: 1.0, hintsEnabled: true, hintCostPoints: 0,
     autoExplain: true, tasksExpire: true, fogVision: false, rivalTeams: false,
     midRunPivot: false, oneLifeDeploy: false, dualHazards: false,
@@ -47,7 +47,7 @@ export const DIFFICULTY_TIERS: readonly DifficultyTierSpec[] = [
   {
     id: 'senior', label: 'SENIOR', rank: 3,
     desc: 'Faster crises, dual hazards, 80% slacker, 2x penalties',
-    targetMult: 1.25, timeMult: 0.92, slackerProbFloor: 0.8, chaosMult: 0.78,
+    targetMult: 1.0, timeMult: 0.92, slackerProbFloor: 0.8, chaosMult: 0.78,
     mistakeMult: 2.0, judgeStrictness: 1.2, hintsEnabled: true, hintCostPoints: 25,
     autoExplain: false, tasksExpire: true, fogVision: false, rivalTeams: false,
     midRunPivot: false, oneLifeDeploy: false, dualHazards: true,
@@ -55,7 +55,7 @@ export const DIFFICULTY_TIERS: readonly DifficultyTierSpec[] = [
   {
     id: 'staff', label: 'STAFF', rank: 4,
     desc: 'Fog vision, active saboteur, hostile judges',
-    targetMult: 1.48, timeMult: 0.85, slackerProbFloor: 0.9, chaosMult: 0.64,
+    targetMult: 1.15, timeMult: 0.85, slackerProbFloor: 0.9, chaosMult: 0.64,
     mistakeMult: 2.25, judgeStrictness: 1.38, hintsEnabled: true, hintCostPoints: 45,
     autoExplain: false, tasksExpire: true, fogVision: true, rivalTeams: false,
     midRunPivot: false, oneLifeDeploy: false, dualHazards: true,
@@ -63,7 +63,7 @@ export const DIFFICULTY_TIERS: readonly DifficultyTierSpec[] = [
   {
     id: 'cto', label: 'CTO', rank: 5,
     desc: 'Rivals, mid-run Pivot, no hints, 1-life deploy, boss judge',
-    targetMult: 1.72, timeMult: 0.8, slackerProbFloor: 1.0, chaosMult: 0.55,
+    targetMult: 1.3, timeMult: 0.8, slackerProbFloor: 1.0, chaosMult: 0.55,
     mistakeMult: 2.6, judgeStrictness: 1.55, hintsEnabled: false, hintCostPoints: 0,
     autoExplain: false, tasksExpire: true, fogVision: true, rivalTeams: true,
     midRunPivot: true, oneLifeDeploy: true, dualHazards: true,
@@ -295,7 +295,7 @@ export const CAMPAIGN_LEVELS: readonly LevelDef[] = [
   // WORLD 4: Global Finals
   makeLevel({
     id: '4-1', worldId: 'finals', worldIndex: 4, order: 1, name: 'Qualifier Stage',
-    defaultTier: 'staff', problemId: 'pantry-scan', targetPoints: 1320, timeLimitSec: 220,
+    defaultTier: 'staff', problemId: 'pantry-scan', targetPoints: 1060, timeLimitSec: 220,
     openRooms: ['main', 'code', 'ml', 'backend', 'design', 'cafe', 'server', 'judges'],
     allowedDesks: ['debug', 'algo', 'ml', 'api', 'design', 'pitch', 'regex', 'sql'],
     difficultyWeights: { easy: 0.05, medium: 0.4, hard: 0.55 },
@@ -306,7 +306,7 @@ export const CAMPAIGN_LEVELS: readonly LevelDef[] = [
   }),
   makeLevel({
     id: '4-2', worldId: 'finals', worldIndex: 4, order: 2, name: 'Crowd Favorite',
-    defaultTier: 'staff', problemId: 'asl-cards', targetPoints: 1450, timeLimitSec: 225,
+    defaultTier: 'staff', problemId: 'asl-cards', targetPoints: 1120, timeLimitSec: 225,
     openRooms: ['main', 'code', 'ml', 'backend', 'design', 'cafe', 'server', 'judges'],
     allowedDesks: ['debug', 'algo', 'design', 'pitch', 'pair', 'unittest', 'bigo', 'security'],
     difficultyWeights: { easy: 0, medium: 0.4, hard: 0.6 },
@@ -317,7 +317,7 @@ export const CAMPAIGN_LEVELS: readonly LevelDef[] = [
   }),
   makeLevel({
     id: '4-3', worldId: 'finals', worldIndex: 4, order: 3, name: 'Midnight Tiebreaker',
-    defaultTier: 'cto', problemId: 'canteen-waste', targetPoints: 1580, timeLimitSec: 230,
+    defaultTier: 'cto', problemId: 'canteen-waste', targetPoints: 1180, timeLimitSec: 230,
     openRooms: ['main', 'code', 'ml', 'backend', 'design', 'cafe', 'server', 'judges'],
     allowedDesks: ['debug', 'algo', 'ml', 'api', 'design', 'deploy', 'branch', 'circuit'],
     difficultyWeights: { easy: 0, medium: 0.35, hard: 0.65 },
@@ -328,7 +328,7 @@ export const CAMPAIGN_LEVELS: readonly LevelDef[] = [
   }),
   makeLevel({
     id: '4-B', worldId: 'finals', worldIndex: 4, order: 4, name: 'World Champion Stage',
-    defaultTier: 'cto', problemId: null, targetPoints: 1750, timeLimitSec: 240,
+    defaultTier: 'cto', problemId: null, targetPoints: 1260, timeLimitSec: 240,
     openRooms: ['main', 'code', 'ml', 'backend', 'design', 'cafe', 'server', 'judges'],
     allowedDesks: ['debug', 'algo', 'ml', 'api', 'design', 'deploy', 'pitch', 'security', 'merge', 'sql', 'regex'],
     difficultyWeights: { easy: 0, medium: 0.3, hard: 0.7 },
@@ -341,7 +341,7 @@ export const CAMPAIGN_LEVELS: readonly LevelDef[] = [
   // WORLD 5: Orbital Station
   makeLevel({
     id: '5-1', worldId: 'orbital', worldIndex: 5, order: 1, name: 'Docking Bay Alpha',
-    defaultTier: 'staff', problemId: null, targetPoints: 1550, timeLimitSec: 230,
+    defaultTier: 'staff', problemId: null, targetPoints: 1160, timeLimitSec: 230,
     openRooms: ['main', 'code', 'ml', 'backend', 'design', 'cafe', 'server', 'judges'],
     allowedDesks: ['debug', 'algo', 'circuit', 'deploy', 'api', 'security'],
     difficultyWeights: { easy: 0, medium: 0.35, hard: 0.65 },
@@ -352,7 +352,7 @@ export const CAMPAIGN_LEVELS: readonly LevelDef[] = [
   }),
   makeLevel({
     id: '5-2', worldId: 'orbital', worldIndex: 5, order: 2, name: 'Solar Flare Drift',
-    defaultTier: 'cto', problemId: null, targetPoints: 1700, timeLimitSec: 235,
+    defaultTier: 'cto', problemId: null, targetPoints: 1240, timeLimitSec: 235,
     openRooms: ['main', 'code', 'ml', 'backend', 'design', 'cafe', 'server', 'judges'],
     allowedDesks: ['algo', 'ml', 'circuit', 'branch', 'bigo', 'merge', 'unittest'],
     difficultyWeights: { easy: 0, medium: 0.3, hard: 0.7 },
@@ -363,7 +363,7 @@ export const CAMPAIGN_LEVELS: readonly LevelDef[] = [
   }),
   makeLevel({
     id: '5-3', worldId: 'orbital', worldIndex: 5, order: 3, name: 'Zero-G Ship Check',
-    defaultTier: 'cto', problemId: null, targetPoints: 1850, timeLimitSec: 240,
+    defaultTier: 'cto', problemId: null, targetPoints: 1320, timeLimitSec: 240,
     openRooms: ['main', 'code', 'ml', 'backend', 'design', 'cafe', 'server', 'judges'],
     allowedDesks: ['debug', 'algo', 'ml', 'api', 'design', 'deploy', 'pitch', 'circuit', 'security', 'branch'],
     difficultyWeights: { easy: 0, medium: 0.25, hard: 0.75 },
@@ -374,7 +374,7 @@ export const CAMPAIGN_LEVELS: readonly LevelDef[] = [
   }),
   makeLevel({
     id: '5-B', worldId: 'orbital', worldIndex: 5, order: 4, name: 'Station Core Reboot',
-    defaultTier: 'cto', problemId: null, targetPoints: 2100, timeLimitSec: 260,
+    defaultTier: 'cto', problemId: null, targetPoints: 1420, timeLimitSec: 260,
     openRooms: ['main', 'code', 'ml', 'backend', 'design', 'cafe', 'server', 'judges'],
     allowedDesks: ['debug', 'algo', 'ml', 'api', 'design', 'deploy', 'pitch', 'regex', 'sql', 'merge', 'bigo', 'security', 'unittest', 'circuit', 'branch', 'pair'],
     difficultyWeights: { easy: 0, medium: 0.2, hard: 0.8 },

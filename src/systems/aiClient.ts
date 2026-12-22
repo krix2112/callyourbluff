@@ -349,7 +349,7 @@ export async function fetchCrewRecap(
 ): Promise<CrewRecapCopy> {
   const fallback: CrewRecapCopy = {
     headline: `${rank.title}: ${points} Pts On The Board`,
-    postmortem: `Your crew built "${problemTitle}", survived ${slackerOutcome}, and closed Demo Day with ${bugs} unfixed bugs${mistakes[0] ? ` after ${mistakes[0]}` : ''}.`,
+    postmortem: `Your crew built "${problemTitle}" (${slackerOutcome}), and closed Demo Day with ${bugs} unfixed bugs${mistakes[0] ? ` after ${mistakes[0]}` : ''}.`,
     tip: 'Keep the deploy path green early and watch Cafeteria commit gaps.',
   source: 'error',
   };

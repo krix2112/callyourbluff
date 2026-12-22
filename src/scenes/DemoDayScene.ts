@@ -39,6 +39,8 @@ export class DemoDayScene extends Phaser.Scene {
     this.overlay = ov;
 
     const panel = makePanel(20, rank.secret ? c.gold : c.mint);
+    panel.style.position = 'relative';
+    panel.style.zIndex = '1';
     panel.style.width = 'min(840px, 95%)';
     panel.style.maxHeight = '94%';
     panel.style.overflow = 'auto';
@@ -74,14 +76,15 @@ export class DemoDayScene extends Phaser.Scene {
     total.textContent = `TOTAL RUBRIC: ${rubric.total} / 100   |   PTS: ${run.points}/${run.targetPoints}   |   HYPE ${Math.round(run.hype)}% ${crowdEmoji}`;
     total.style.cssText = `font-size:9px;color:${c.lime};margin-bottom:14px;`;
 
-    // Audience Hype emoji rain when hype >= 50
+    // Audience Hype emoji rain framed in the outer margins behind the panel
     if (run.hype >= 50 && !audio.getSettings().reducedMotion) {
       const rain = document.createElement('div');
-      rain.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:2400;';
+      rain.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0;';
       for (let i = 0; i < 10; i++) {
         const em = document.createElement('span');
         em.textContent = crowdEmoji;
-        em.style.cssText = `position:absolute;top:${8 + (i * 9) % 70}%;left:${4 + i * 9}%;font-size:20px;opacity:0.65;`;
+        const side = i % 2 === 0 ? `left:${2 + (i % 4) * 2}%` : `right:${2 + (i % 4) * 2}%`;
+        em.style.cssText = `position:absolute;top:${10 + Math.floor(i / 2) * 18}%;${side};font-size:20px;opacity:0.7;`;
         rain.append(em);
       }
       ov.append(rain);

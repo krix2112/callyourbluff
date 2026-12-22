@@ -167,6 +167,9 @@ export class RecapScene extends Phaser.Scene {
     tapeBox.textContent = allMistakes.length
       ? `REVIEW THE TAPE (${allMistakes.length} logged):\n${allMistakes.slice(0, 6).map((m) => `• [${m.timeSec}s ${m.type}] ${m.task}: ${m.detail}`).join('\n')}`
       : 'REVIEW THE TAPE: Flawless! Zero mistakes logged.';
+    if (run.reviewExplanations.length > 0) {
+      tapeBox.textContent += `\n\nTASK EXPLANATIONS (${run.reviewExplanations.length}):\n${run.reviewExplanations.slice(0, 4).map((x) => `• ${x}`).join('\n')}`;
+    }
 
     // Leaderboard top 10 preview
     const lbBox = document.createElement('div');
