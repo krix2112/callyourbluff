@@ -6,6 +6,7 @@ import { HowToPlayScene } from './scenes/HowToPlayScene';
 import { GameScene } from './scenes/GameScene';
 import { BossScene } from './scenes/BossScene';
 import { RecapScene } from './scenes/RecapScene';
+import { GAME_HEIGHT, GAME_WIDTH } from './config/render';
 import '@fontsource/press-start-2p/latin-400.css';
 import './style.css';
 
@@ -17,12 +18,18 @@ const launchGame = (): void => {
   new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'app',
-    width: 320,
-    height: 180,
+    width: GAME_WIDTH,
+    height: GAME_HEIGHT,
     backgroundColor: '#101522',
     pixelArt: true,
     antialias: false,
     roundPixels: true,
+    render: {
+      powerPreference: 'high-performance',
+      antialias: false,
+      pixelArt: true,
+      roundPixels: true,
+    },
     scale: {
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.CENTER_BOTH,
@@ -32,7 +39,13 @@ const launchGame = (): void => {
   });
 };
 
-void document.fonts.load('8px "Press Start 2P"').then(launchGame, launchGame);
+void Promise.all([
+  document.fonts.load('8px "Press Start 2P"'),
+  document.fonts.load('16px "Press Start 2P"'),
+  document.fonts.load('24px "Press Start 2P"'),
+  document.fonts.load('32px "Press Start 2P"'),
+  document.fonts.load('64px "Press Start 2P"'),
+]).then(launchGame, launchGame);
 
 window.addEventListener('error', (event) => {
   console.error('[Game runtime error]', event.message);

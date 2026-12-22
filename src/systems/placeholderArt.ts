@@ -1,8 +1,12 @@
 import Phaser from 'phaser';
 
+import { PALETTE } from '../config/palette';
+
 /** All temporary pixel art is generated here so it can be replaced in one place. */
 export const TEXTURES = {
   floorA: 'floor-a', floorB: 'floor-b', wall: 'wall', player: 'player', playerWalkA: 'player-walk-a', playerWalkB: 'player-walk-b', desk: 'desk',
+  playerUpA: 'player-up-a', playerUpB: 'player-up-b', playerDownA: 'player-down-a', playerDownB: 'player-down-b',
+  playerLeftA: 'player-left-a', playerLeftB: 'player-left-b', playerRightA: 'player-right-a', playerRightB: 'player-right-b',
   coffee: 'coffee', teammate: 'teammate', whiteboard: 'whiteboard', terminal: 'terminal',
   judge: 'judge', playerBack: 'player-back', poster: 'poster', window: 'window', rug: 'rug', steam: 'steam',
   teammateIdleA: 'teammate-idle-a', teammateIdleB: 'teammate-idle-b',
@@ -18,71 +22,102 @@ export function createPlaceholderTextures(scene: Phaser.Scene): void {
     graphics.destroy();
   };
 
-  make(TEXTURES.floorA, 16, 16, (g) => { g.fillStyle(0x293241).fillRect(0, 0, 16, 16); g.fillStyle(0x303b4d).fillRect(1, 1, 7, 7); g.fillRect(9, 9, 6, 6); });
-  make(TEXTURES.floorB, 16, 16, (g) => { g.fillStyle(0x252f3e).fillRect(0, 0, 16, 16); g.fillStyle(0x2c3748).fillRect(1, 1, 7, 7); g.fillRect(9, 9, 6, 6); });
-  make(TEXTURES.wall, 16, 16, (g) => { g.fillStyle(0x526174).fillRect(0, 0, 16, 16); g.fillStyle(0x708198).fillRect(1, 1, 14, 2); g.fillStyle(0x3c485a).fillRect(0, 8, 16, 2); });
-  const drawPlayer = (g: Phaser.GameObjects.Graphics, step: number): void => {
-    g.fillStyle(0x55d6a6).fillRect(2, 0, 8, 5); g.fillStyle(0x328d7c).fillRect(1, 5, 10, 7);
-    g.fillStyle(0xe2bb89).fillRect(3, 1, 6, 4); g.fillStyle(0x243447).fillRect(step ? 2 : 3, 12, 2, 2); g.fillRect(step ? 8 : 7, 12, 2, 2);
+  make(TEXTURES.floorA, 16, 16, (g) => { g.fillStyle(PALETTE.coral).fillRect(0, 0, 16, 16); g.fillStyle(PALETTE.gold).fillRect(1, 1, 7, 6); g.fillRect(9, 9, 6, 6); g.fillStyle(PALETTE.ink).fillRect(0, 15, 16, 1).fillRect(15, 0, 1, 16); });
+  make(TEXTURES.floorB, 16, 16, (g) => { g.fillStyle(PALETTE.coral).fillRect(0, 0, 16, 16); g.fillStyle(PALETTE.gold).fillRect(1, 1, 6, 6); g.fillRect(9, 9, 7, 6); g.fillStyle(PALETTE.ink).fillRect(0, 0, 16, 1).fillRect(0, 0, 1, 16); });
+  make(TEXTURES.wall, 16, 16, (g) => { g.fillStyle(PALETTE.slate).fillRect(0, 0, 16, 16); g.fillStyle(PALETTE.silver).fillRect(1, 1, 14, 2); g.fillStyle(PALETTE.slate).fillRect(0, 8, 16, 2); });
+  const drawPlayer = (g: Phaser.GameObjects.Graphics, facing: 'up' | 'down' | 'left' | 'right', step: number): void => {
+    g.fillStyle(PALETTE.ink);
+    if (facing === 'down' || facing === 'up') {
+      g.fillRect(3, 0, 10, 7); g.fillRect(1, 6, 14, 9);
+      g.fillStyle(PALETTE.plum).fillRect(4, 1, 8, 3);
+      g.fillStyle(facing === 'up' ? PALETTE.plum : PALETTE.gold).fillRect(4, 3, 8, 4);
+      g.fillStyle(PALETTE.green).fillRect(2, 7, 12, 7);
+      if (facing === 'down') { g.fillStyle(PALETTE.ink).fillRect(5, 5, 1, 1).fillRect(10, 5, 1, 1); }
+      else { g.fillStyle(PALETTE.silver).fillRect(5, 8, 6, 1); }
+    } else {
+      g.fillRect(2, 2, 11, 12); g.fillStyle(PALETTE.plum).fillRect(4, 1, 8, 4);
+      g.fillStyle(PALETTE.gold).fillRect(facing === 'left' ? 3 : 9, 4, 4, 4);
+      g.fillStyle(PALETTE.green).fillRect(3, 7, 10, 7);
+      g.fillStyle(PALETTE.silver).fillRect(facing === 'left' ? 3 : 11, 8, 1, 2);
+    }
+    g.fillStyle(PALETTE.ink).fillRect(step ? 3 : 4, 14, 4, 2).fillRect(step ? 10 : 9, 14, 4, 2);
   };
-  make(TEXTURES.player, 12, 14, (g) => drawPlayer(g, 0));
-  make(TEXTURES.playerWalkA, 12, 14, (g) => drawPlayer(g, 1));
-  make(TEXTURES.playerWalkB, 12, 14, (g) => drawPlayer(g, 0));
-  const block = (key: string, width: number, color: number, accent: number): void => make(key, width, 16, (g) => { g.fillStyle(color).fillRect(0, 2, width, 14); g.fillStyle(accent).fillRect(1, 2, width - 2, 3); g.fillStyle(0x111827).fillRect(0, 14, width, 2); });
+  const playerFrames: Array<[string, 'up' | 'down' | 'left' | 'right', number]> = [
+    [TEXTURES.playerUpA, 'up', 0], [TEXTURES.playerUpB, 'up', 1], [TEXTURES.playerDownA, 'down', 0], [TEXTURES.playerDownB, 'down', 1],
+    [TEXTURES.playerLeftA, 'left', 0], [TEXTURES.playerLeftB, 'left', 1], [TEXTURES.playerRightA, 'right', 0], [TEXTURES.playerRightB, 'right', 1],
+  ];
+  for (const [texture, facing, step] of playerFrames) make(texture, 16, 16, (g) => drawPlayer(g, facing, step));
+  make(TEXTURES.player, 16, 16, (g) => drawPlayer(g, 'down', 0));
+  make(TEXTURES.playerWalkA, 16, 16, (g) => drawPlayer(g, 'down', 1));
+  make(TEXTURES.playerWalkB, 16, 16, (g) => drawPlayer(g, 'down', 0));
+  const block = (key: string, width: number, color: number, accent: number): void => make(key, width, 16, (g) => { g.fillStyle(color).fillRect(0, 2, width, 14); g.fillStyle(accent).fillRect(1, 2, width - 2, 3); g.fillStyle(PALETTE.ink).fillRect(0, 14, width, 2); });
   make(TEXTURES.desk, 32, 16, (g) => {
-    g.fillStyle(0x8a5a3c).fillRect(0, 2, 32, 12); g.fillStyle(0xd89a5b).fillRect(1, 2, 30, 2);
-    g.fillStyle(0x233245).fillRect(8, 3, 12, 7); g.fillStyle(0x8bd3ff).fillRect(9, 4, 10, 5);
-    g.fillStyle(0x4d3441).fillRect(12, 5, 4, 1); g.fillStyle(0xe2bb89).fillRect(22, 9, 7, 2);
-    g.fillStyle(0x3c2925).fillRect(0, 14, 32, 2);
+    g.fillStyle(PALETTE.ink).fillRect(0, 2, 32, 14);
+    g.fillStyle(PALETTE.coral).fillRect(1, 3, 30, 10); g.fillStyle(PALETTE.gold).fillRect(2, 3, 28, 2);
+    g.fillStyle(PALETTE.ink).fillRect(7, 1, 14, 9); g.fillStyle(PALETTE.sky).fillRect(8, 2, 12, 7);
+    g.fillStyle(PALETTE.lime).fillRect(9, 3, 3, 1).fillRect(10, 5, 5, 1).fillRect(9, 7, 4, 1);
+    g.fillStyle(PALETTE.gold).fillRect(22, 8, 7, 2); g.fillStyle(PALETTE.paper).fillRect(23, 7, 4, 1);
   });
   make(TEXTURES.coffee, 16, 16, (g) => {
-    g.fillStyle(0x7b4e9a).fillRect(2, 2, 12, 13); g.fillStyle(0xc29be0).fillRect(3, 2, 10, 3);
-    g.fillStyle(0x242d3a).fillRect(4, 6, 8, 5); g.fillStyle(0x8ef0bd).fillRect(6, 7, 4, 2);
-    g.fillStyle(0x604077).fillRect(5, 12, 6, 2); g.fillStyle(0x111827).fillRect(0, 14, 16, 2);
+    g.fillStyle(PALETTE.ink).fillRect(1, 1, 14, 15); g.fillStyle(PALETTE.plum).fillRect(2, 2, 12, 13); g.fillStyle(PALETTE.silver).fillRect(3, 2, 10, 3);
+    g.fillStyle(PALETTE.charcoal).fillRect(4, 6, 8, 5); g.fillStyle(PALETTE.lime).fillRect(6, 7, 4, 2);
+    g.fillStyle(PALETTE.plum).fillRect(5, 12, 6, 2); g.fillStyle(PALETTE.ink).fillRect(0, 14, 16, 2);
   });
   for (let count = 0; count < TEXTURES.whiteboardStates.length; count++) {
     make(TEXTURES.whiteboardStates[count]!, 32, 16, (g) => {
-      g.fillStyle(0x3b707c).fillRect(0, 2, 32, 14); g.fillStyle(0xc3f1e9).fillRect(2, 3, 28, 9);
-      g.lineStyle(1, 0x337f88).lineBetween(5, 5, 12, 5).lineBetween(5, 8, 10, 8);
-      if (count > 0) g.lineStyle(1, 0xe16f80).lineBetween(15, 5, 21, 8);
-      if (count > 1) g.lineStyle(1, 0x5274b8).lineBetween(23, 5, 27, 5).lineBetween(23, 8, 27, 8);
-      if (count > 2) g.lineStyle(1, 0xd89a5b).lineBetween(13, 9, 20, 9);
-      g.fillStyle(0x17202c).fillRect(1, 13, 30, 2);
+      g.fillStyle(PALETTE.ink).fillRect(0, 1, 32, 15); g.fillStyle(PALETTE.teal).fillRect(1, 2, 30, 12); g.fillStyle(PALETTE.aqua).fillRect(3, 3, 26, 9);
+      g.lineStyle(1, PALETTE.teal).lineBetween(5, 5, 12, 5).lineBetween(5, 8, 10, 8);
+      if (count > 0) g.lineStyle(1, PALETTE.rose).lineBetween(15, 5, 21, 8);
+      if (count > 1) g.lineStyle(1, PALETTE.blue).lineBetween(23, 5, 27, 5).lineBetween(23, 8, 27, 8);
+      if (count > 2) g.lineStyle(1, PALETTE.gold).lineBetween(13, 9, 20, 9);
+      g.fillStyle(PALETTE.ink).fillRect(1, 13, 30, 2);
     });
   }
-  block(TEXTURES.whiteboard, 32, 0x4b8490, 0xa8edf0);
+  block(TEXTURES.whiteboard, 32, PALETTE.teal, PALETTE.aqua);
   make(TEXTURES.terminal, 16, 16, (g) => {
-    g.fillStyle(0x397b68).fillRect(1, 2, 14, 13); g.fillStyle(0x102330).fillRect(3, 4, 10, 7);
-    g.fillStyle(0x8ef0bd).fillRect(4, 5, 5, 1).fillRect(4, 7, 7, 1).fillRect(4, 9, 2, 1);
-    g.fillStyle(0x111827).fillRect(0, 14, 16, 2);
+    g.fillStyle(PALETTE.ink).fillRect(0, 1, 16, 15); g.fillStyle(PALETTE.green).fillRect(1, 2, 14, 12); g.fillStyle(PALETTE.navy).fillRect(3, 4, 10, 7);
+    g.fillStyle(PALETTE.lime).fillRect(4, 5, 5, 1).fillRect(4, 7, 7, 1).fillRect(4, 9, 2, 1);
+    g.fillStyle(PALETTE.ink).fillRect(0, 14, 16, 2);
   });
-  make(TEXTURES.teammate, 12, 16, (g) => { g.fillStyle(0xf0bc78).fillRect(3, 1, 6, 5); g.fillStyle(0x5766a8).fillRect(1, 6, 10, 8); g.fillStyle(0x252f3e).fillRect(2, 14, 3, 2); g.fillRect(7, 14, 3, 2); g.fillStyle(0xffffff).fillRect(4, 3, 1, 1); g.fillRect(7, 3, 1, 1); });
-  make(TEXTURES.teammateIdleA, 12, 16, (g) => { g.fillStyle(0xf0bc78).fillRect(3, 1, 6, 5); g.fillStyle(0x5766a8).fillRect(1, 6, 10, 8); g.fillStyle(0x252f3e).fillRect(2, 14, 3, 2); g.fillRect(7, 14, 3, 2); g.fillStyle(0xffffff).fillRect(4, 3, 1, 1); g.fillRect(7, 3, 1, 1); });
-  make(TEXTURES.teammateIdleB, 12, 16, (g) => { g.fillStyle(0xf0bc78).fillRect(3, 1, 6, 5); g.fillStyle(0x5766a8).fillRect(1, 6, 10, 8); g.fillStyle(0x252f3e).fillRect(2, 14, 3, 2); g.fillRect(7, 14, 3, 2); g.fillStyle(0xffffff).fillRect(4, 3, 1, 1); g.fillRect(7, 3, 1, 1); g.fillStyle(0xffd45e).fillRect(10, 4, 1, 1); });
+  const drawTeammate = (g: Phaser.GameObjects.Graphics, blink: boolean): void => {
+    g.fillStyle(PALETTE.ink).fillRect(2, 0, 8, 7).fillRect(0, 6, 12, 9);
+    g.fillStyle(PALETTE.plum).fillRect(2, 2, 2, 4).fillRect(8, 2, 2, 4);
+    g.fillStyle(PALETTE.gold).fillRect(3, 1, 6, 5);
+    g.fillStyle(PALETTE.paper).fillRect(4, 3, 1, blink ? 1 : 2).fillRect(7, 3, 1, blink ? 1 : 2);
+    g.fillStyle(PALETTE.blue).fillRect(1, 7, 10, 7);
+    g.fillStyle(PALETTE.silver).fillRect(5, 8, 2, 3);
+    g.fillStyle(PALETTE.ink).fillRect(2, 14, 3, 2).fillRect(7, 14, 3, 2);
+  };
+  make(TEXTURES.teammate, 12, 16, (g) => drawTeammate(g, false));
+  make(TEXTURES.teammateIdleA, 12, 16, (g) => drawTeammate(g, false));
+  make(TEXTURES.teammateIdleB, 12, 16, (g) => drawTeammate(g, true));
   make(TEXTURES.rug, 64, 32, (g) => {
-    g.fillStyle(0x553b5e).fillRect(0, 0, 64, 32); g.fillStyle(0x80566e).fillRect(2, 2, 60, 28);
-    g.fillStyle(0x39526a).fillRect(5, 5, 54, 22); g.fillStyle(0x5a7990).fillRect(10, 9, 44, 14);
+    g.fillStyle(PALETTE.plum).fillRect(0, 0, 64, 32); g.fillStyle(PALETTE.plum).fillRect(2, 2, 60, 28);
+    g.fillStyle(PALETTE.navy).fillRect(5, 5, 54, 22); g.fillStyle(PALETTE.slate).fillRect(10, 9, 44, 14);
   });
-  make(TEXTURES.poster, 16, 24, (g) => { g.fillStyle(0xe4c17b).fillRect(0, 0, 16, 24); g.fillStyle(0x3b5265).fillRect(2, 2, 12, 20); g.fillStyle(0x80dfae).fillRect(4, 5, 8, 4); g.fillStyle(0xf5c45e).fillRect(5, 12, 6, 2); g.fillStyle(0x9fb5ce).fillRect(4, 16, 8, 1); });
-  make(TEXTURES.window, 32, 24, (g) => { g.fillStyle(0x91a3b8).fillRect(0, 0, 32, 24); g.fillStyle(0x1a3348).fillRect(2, 2, 28, 20); g.fillStyle(0x8bd3ff).fillRect(4, 4, 11, 7); g.fillRect(17, 4, 11, 7); g.fillRect(4, 13, 11, 7); g.fillRect(17, 13, 11, 7); g.fillStyle(0xf6d365).fillRect(22, 5, 3, 3); });
-  make(TEXTURES.steam, 4, 8, (g) => { g.fillStyle(0xc8e4ef, 0.85).fillRect(1, 1, 2, 6); });
+  make(TEXTURES.poster, 16, 24, (g) => { g.fillStyle(PALETTE.gold).fillRect(0, 0, 16, 24); g.fillStyle(PALETTE.navy).fillRect(2, 2, 12, 20); g.fillStyle(PALETTE.lime).fillRect(4, 5, 8, 4); g.fillStyle(PALETTE.gold).fillRect(5, 12, 6, 2); g.fillStyle(PALETTE.silver).fillRect(4, 16, 8, 1); });
+  make(TEXTURES.window, 32, 24, (g) => { g.fillStyle(PALETTE.silver).fillRect(0, 0, 32, 24); g.fillStyle(PALETTE.navy).fillRect(2, 2, 28, 20); g.fillStyle(PALETTE.sky).fillRect(4, 4, 11, 7); g.fillRect(17, 4, 11, 7); g.fillRect(4, 13, 11, 7); g.fillRect(17, 13, 11, 7); g.fillStyle(PALETTE.gold).fillRect(22, 5, 3, 3); });
+  make(TEXTURES.steam, 4, 8, (g) => { g.fillStyle(PALETTE.aqua, 0.85).fillRect(1, 1, 2, 6); });
   make(TEXTURES.judge, 24, 32, (g) => {
-    g.fillStyle(0x34283a).fillRect(6, 1, 12, 7);
-    g.fillStyle(0xe5b787).fillRect(7, 5, 10, 10);
-    g.fillStyle(0x252d3b).fillRect(3, 15, 18, 15);
-    g.fillStyle(0xf4f0e7).fillRect(8, 16, 8, 8);
-    g.fillStyle(0xbd5261).fillRect(11, 16, 3, 10);
-    g.fillStyle(0x171d27).fillRect(8, 9, 3, 2);
-    g.fillRect(14, 9, 3, 2);
-    g.fillStyle(0x9cbbc7).fillRect(5, 28, 5, 4);
+    g.fillStyle(PALETTE.ink).fillRect(5, 0, 14, 16).fillRect(2, 14, 20, 17);
+    g.fillStyle(PALETTE.plum).fillRect(6, 1, 12, 7);
+    g.fillStyle(PALETTE.gold).fillRect(7, 5, 10, 10);
+    g.fillStyle(PALETTE.charcoal).fillRect(3, 15, 18, 15);
+    g.fillStyle(PALETTE.paper).fillRect(8, 16, 8, 8);
+    g.fillStyle(PALETTE.rose).fillRect(11, 16, 3, 10);
+    g.fillStyle(PALETTE.ink).fillRect(8, 9, 3, 2).fillRect(14, 9, 3, 2);
+    g.lineStyle(1, PALETTE.ink).strokeRect(7, 8, 5, 4).strokeRect(13, 8, 5, 4).lineBetween(12, 10, 13, 10);
+    g.fillStyle(PALETTE.gold).fillRect(16, 20, 5, 8);
+    g.fillStyle(PALETTE.ink).fillRect(17, 21, 3, 1).fillRect(17, 23, 3, 1).fillRect(17, 25, 2, 1);
+    g.fillStyle(PALETTE.silver).fillRect(5, 28, 5, 4);
     g.fillRect(14, 28, 5, 4);
   });
   make(TEXTURES.playerBack, 20, 28, (g) => {
-    g.fillStyle(0x41313d).fillRect(5, 1, 10, 8);
-    g.fillStyle(0x328d7c).fillRect(3, 8, 14, 15);
-    g.fillStyle(0x55d6a6).fillRect(4, 8, 12, 3);
-    g.fillStyle(0xe2bb89).fillRect(6, 4, 8, 5);
-    g.fillStyle(0x283448).fillRect(4, 23, 5, 5);
+    g.fillStyle(PALETTE.plum).fillRect(5, 1, 10, 8);
+    g.fillStyle(PALETTE.green).fillRect(3, 8, 14, 15);
+    g.fillStyle(PALETTE.green).fillRect(4, 8, 12, 3);
+    g.fillStyle(PALETTE.gold).fillRect(6, 4, 8, 5);
+    g.fillStyle(PALETTE.charcoal).fillRect(4, 23, 5, 5);
     g.fillRect(11, 23, 5, 5);
   });
 }

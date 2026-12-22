@@ -4,9 +4,13 @@ body {
   place-items: center;
   overflow: hidden;
   overscroll-behavior: none;
-  background: #101522;
+  background: #0d1220;
   font-family: 'Press Start 2P', monospace;
 }
 #app { position: relative; display: grid; place-items: center; }
-canvas { image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; }
+canvas {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  touch-action: none;
+}
 input, button { font-family: 'Press Start 2P', monospace; }

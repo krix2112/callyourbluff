@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { configurePixelScene } from '../config/render';
 import { BALANCE, DEBUG } from '../data/balance';
 import { gameState, type HistoryEntry } from '../state/gameState';
 import { bossQuestion, judgeBossAnswer, type ApiSource, type BossQuestion } from '../systems/aiClient';
@@ -55,6 +56,7 @@ export class BossScene extends Phaser.Scene {
   constructor() { super('BossScene'); }
 
   create(data: BossSceneData = {}): void {
+    configurePixelScene(this);
     this.lifecycleToken += 1;
     const given = data.finalGameState;
     this.runState = given ? {
@@ -141,25 +143,25 @@ export class BossScene extends Phaser.Scene {
     graphics.fillStyle(0x202b3a).fillRect(0, 116, 320, 64);
     graphics.fillStyle(0x65758b).fillRect(4, 118, 312, 58);
     graphics.fillStyle(0x121b27).fillRect(7, 121, 306, 52);
-    this.add.text(160, 3, 'DEMO DAY: THE JUDGE', { fontFamily: 'Press Start 2P', fontSize: '10px', color: '#f6d365' }).setOrigin(0.5, 0);
+    this.add.text(160, 3, 'DEMO DAY: THE JUDGE', { fontFamily: 'Press Start 2P', fontSize: '16px', color: '#f6d365' }).setOrigin(0.5, 0);
 
     const judge = this.add.image(260, 63, TEXTURES.judge).setDepth(2);
-    judge.setScale(1.5);
+    judge.setScale(2);
     this.add.text(204, 18, 'THE JUDGE', { fontFamily: 'Press Start 2P', fontSize: '8px', color: '#ffffff' });
-    this.add.image(56, 73, TEXTURES.playerBack).setDepth(2).setScale(1.4);
-    this.add.text(14, 91, 'YOU', { fontFamily: 'Press Start 2P', fontSize: '7px', color: '#ffffff' });
+    this.add.image(56, 73, TEXTURES.playerBack).setDepth(2).setScale(2);
+    this.add.text(14, 91, 'YOU', { fontFamily: 'Press Start 2P', fontSize: '8px', color: '#ffffff' });
   }
 
   private drawHud(): void {
-    this.impressionText = this.add.text(204, 28, '', { fontFamily: 'Press Start 2P', fontSize: '7px', color: '#f5c45e' }).setDepth(4);
+    this.impressionText = this.add.text(204, 28, '', { fontFamily: 'Press Start 2P', fontSize: '8px', color: '#f5c45e' }).setDepth(4);
     this.add.rectangle(254, 40, 100, 7, 0x0c1320).setDepth(3);
     this.impressionFill = this.add.rectangle(204, 40, 0, 5, 0xf5c45e).setOrigin(0, 0.5).setDepth(4);
-    this.confidenceText = this.add.text(14, 101, '', { fontFamily: 'Press Start 2P', fontSize: '7px', color: '#80dfae' }).setDepth(4);
+    this.confidenceText = this.add.text(14, 101, '', { fontFamily: 'Press Start 2P', fontSize: '8px', color: '#80dfae' }).setDepth(4);
     this.add.rectangle(62, 112, 96, 7, 0x0c1320).setDepth(3);
     this.confidenceFill = this.add.rectangle(14, 112, 0, 5, 0x80dfae).setOrigin(0, 0.5).setDepth(4);
-    this.roundText = this.add.text(10, 13, '', { fontFamily: 'Press Start 2P', fontSize: '7px', color: '#a9d7ff' });
+    this.roundText = this.add.text(10, 13, '', { fontFamily: 'Press Start 2P', fontSize: '8px', color: '#a9d7ff' });
     this.roundText.setText(`ROUND ${this.round} / ${BALANCE.boss.maxRounds}`);
-    if (DEBUG) this.debugTag = this.add.text(303, 5, 'FALLBACK', { fontFamily: 'Press Start 2P', fontSize: '6px', color: '#8391a3' }).setOrigin(1, 0).setDepth(8);
+    if (DEBUG) this.debugTag = this.add.text(303, 5, 'FALLBACK', { fontFamily: 'Press Start 2P', fontSize: '8px', color: '#8391a3' }).setOrigin(1, 0).setDepth(8);
     this.updateBars();
   }
 
@@ -173,7 +175,7 @@ export class BossScene extends Phaser.Scene {
     this.menuTexts = MENU_OPTIONS.map((_option, index) => {
       const position = positions[index]!;
       const text = this.add.text(position.x, position.y, '', {
-        fontFamily: 'Press Start 2P', fontSize: '7px', color: '#cbd6e2', backgroundColor: '#1d2b3a', padding: { x: 2, y: 1 },
+        fontFamily: 'Press Start 2P', fontSize: '8px', color: '#cbd6e2', backgroundColor: '#1d2b3a', padding: { x: 2, y: 1 },
       }).setDepth(6).setInteractive({ useHandCursor: true });
       text.on('pointerdown', () => { this.select(index); this.confirm(); });
       return text;
@@ -255,15 +257,15 @@ export class BossScene extends Phaser.Scene {
     const overlay = document.createElement('div');
     overlay.style.cssText = 'position:absolute;inset:0;z-index:1001;display:grid;place-items:center;background:#080d16a8;font-family:"Press Start 2P";';
     const panel = document.createElement('div');
-    panel.style.cssText = 'box-sizing:border-box;width:min(300px,94%);padding:10px;border:3px solid #9fb5ce;background:#17202c;color:#fff;';
+    panel.style.cssText = 'box-sizing:border-box;width:min(900px,94%);padding:30px;border:9px solid #9fb5ce;background:#17202c;color:#fff;';
     const prompt = document.createElement('p');
     prompt.textContent = 'Answer honestly (max 120 chars):';
-    prompt.style.cssText = 'font:9px "Press Start 2P";margin:0 0 8px;color:#f6d365;';
+    prompt.style.cssText = 'font:24px "Press Start 2P";margin:0 0 24px;color:#f6d365;';
     const input = document.createElement('input');
     input.type = 'text';
     input.maxLength = 120;
     input.placeholder = 'Explain what you built and learned...';
-    input.style.cssText = 'box-sizing:border-box;width:100%;padding:7px;background:#0f1722;border:1px solid #8398b0;color:#fff;font:9px "Press Start 2P";';
+    input.style.cssText = 'box-sizing:border-box;width:100%;padding:21px;background:#0f1722;border:1px solid #8398b0;color:#fff;font:24px "Press Start 2P";';
     input.addEventListener('keydown', (event) => {
       event.stopPropagation();
       if (event.key === 'Enter' && input.value.trim()) {

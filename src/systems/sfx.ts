@@ -20,7 +20,7 @@ class ProceduralSfx {
       if (!this.muted) this.play('menu');
     };
     const label = scene.add.text(x, y, this.muted ? 'MUTE' : 'SFX', {
-      fontFamily: 'Press Start 2P', fontSize: '5px', color: '#8193a8', backgroundColor: '#111827', padding: { x: 1, y: 1 },
+      fontFamily: 'Press Start 2P', fontSize: '8px', color: '#8193a8', backgroundColor: '#111827', padding: { x: 1, y: 1 },
     }).setOrigin(1, 0).setDepth(50);
     const speaker = scene.add.graphics().setDepth(50);
     drawSpeaker(speaker, this.muted, x - 10, y + 2);

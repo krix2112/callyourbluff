@@ -1,115 +1,148 @@
 import Phaser from 'phaser';
+import { configurePixelScene } from '../config/render';
 import { DEBUG } from '../data/balance';
 import { gameState, type HistoryEntry } from '../state/gameState';
 import { generateRecap, type ApiSource, type RecapCopy } from '../systems/aiClient';
 import { sfx } from '../systems/sfx';
 
 interface RecapState {
-  playerName: string;
-  progress: number;
-  energy: number;
-  morale: number;
-  bugs: number;
-  clock: number;
-  cutFeatures: string[];
-  history: HistoryEntry[];
+  playerName: string; progress: number; energy: number; morale: number; bugs: number; clock: number;
+  cutFeatures: string[]; history: HistoryEntry[];
 }
-interface RecapData {
-  rank?: { rank: string; title: string };
-  impression?: number;
-  confidence?: number;
-  state?: RecapState;
-}
+interface RecapData { rank?: { rank: string; title: string }; impression?: number; confidence?: number; state?: RecapState }
+
+const font = 'font-family:"Press Start 2P",monospace;';
+const ink = '#1a1c2c';
+const silver = '#94b0c2';
 
 export class RecapScene extends Phaser.Scene {
-  private sourceTag?: Phaser.GameObjects.Text;
-  private recapBody!: Phaser.GameObjects.Text;
-  private tipText!: Phaser.GameObjects.Text;
-  private copyButton!: Phaser.GameObjects.Text;
+  private sourceTag?: HTMLSpanElement;
+  private recapBody!: HTMLParagraphElement;
+  private tipText!: HTMLParagraphElement;
+  private copyButton!: HTMLButtonElement;
   private shareLine = '';
+  private overlay?: HTMLDivElement;
   private lifecycleToken = 0;
 
   constructor() { super('RecapScene'); }
 
   create(data: RecapData = {}): void {
+    configurePixelScene(this);
     this.lifecycleToken += 1;
-    this.cameras.main.setBackgroundColor('#101522');
+    this.cameras.main.setBackgroundColor(ink);
     sfx.attach(this, 310, 18);
     const rank = data.rank ?? { rank: '-', title: 'Run Complete' };
     const run = data.state ?? {
-      playerName: gameState.playerName,
-      progress: gameState.progress, energy: gameState.energy, morale: gameState.morale, bugs: gameState.bugs,
-      clock: gameState.clock, cutFeatures: [...gameState.cutFeatures], history: [...gameState.history],
+      playerName: gameState.playerName, progress: gameState.progress, energy: gameState.energy, morale: gameState.morale,
+      bugs: gameState.bugs, clock: gameState.clock, cutFeatures: [...gameState.cutFeatures], history: [...gameState.history],
     };
     this.shareLine = `${run.playerName} got rank ${rank.rank} '${rank.title}' in Hackathon Panic Sim`;
-    this.add.rectangle(160, 90, 316, 176, 0x17202c).setStrokeStyle(2, 0x65758b);
-    this.add.text(10, 8, `${run.playerName.toUpperCase()}'S DEMO DAY RECAP`, { fontFamily: 'Press Start 2P', fontSize: '5px', color: '#8bd3ff' });
-    this.add.text(10, 23, rank.rank, { fontFamily: 'Press Start 2P', fontSize: '16px', color: '#f6d365' });
-    this.add.text(43, 28, rank.title.toUpperCase(), { fontFamily: 'Press Start 2P', fontSize: '7px', color: '#ffffff' });
-    this.add.text(10, 49, `IMP ${data.impression ?? 0}   CONF ${data.confidence ?? 0}`, {
-      fontFamily: 'Press Start 2P', fontSize: '5px', color: '#d6e1ef',
-    });
-    this.add.text(10, 61, `P ${run.progress}  E ${run.energy}  M ${run.morale}  BUGS ${run.bugs}`, {
-      fontFamily: 'Press Start 2P', fontSize: '5px', color: '#a9d7ff',
-    });
-    this.add.text(10, 72, `CUT: ${run.cutFeatures.length ? run.cutFeatures.join(', ') : 'NOTHING'}`, {
-      fontFamily: 'Press Start 2P', fontSize: '4px', color: '#a9d7ff', wordWrap: { width: 298 },
-    });
-    this.add.rectangle(160, 83, 300, 1, 0x53677e);
-    this.add.text(10, 88, 'POST-MORTEM', { fontFamily: 'Press Start 2P', fontSize: '5px', color: '#f6d365' });
-    const headline = this.add.text(10, 98, 'ASSEMBLING THE LESSONS...', {
-      fontFamily: 'Press Start 2P', fontSize: '5px', color: '#ffffff', wordWrap: { width: 298 },
-    });
-    this.recapBody = this.add.text(10, 109, '', {
-      fontFamily: 'Press Start 2P', fontSize: '4px', color: '#d1dbe7', wordWrap: { width: 298 }, lineSpacing: 3,
-    });
-    this.tipText = this.add.text(10, 133, '', {
-      fontFamily: 'Press Start 2P', fontSize: '4px', color: '#80dfae', wordWrap: { width: 298 },
-    });
-    this.add.text(10, 145, 'SHARE', { fontFamily: 'Press Start 2P', fontSize: '4px', color: '#a9d7ff' });
-    this.add.text(10, 153, this.shareLine, {
-      fontFamily: 'Press Start 2P', fontSize: '4px', color: '#ffffff', wordWrap: { width: 260 },
-    });
-    this.copyButton = this.add.text(300, 161, 'COPY', {
-      fontFamily: 'Press Start 2P', fontSize: '4px', color: '#f6d365', backgroundColor: '#26374a', padding: { x: 4, y: 3 },
-    }).setOrigin(1, 0).setInteractive({ useHandCursor: true });
-    this.copyButton.on('pointerdown', () => void this.copyShareLine());
-    const playAgain = this.add.text(10, 164, 'PLAY AGAIN [ENTER]', {
-      fontFamily: 'Press Start 2P', fontSize: '4px', color: '#ffffff', backgroundColor: '#26374a', padding: { x: 3, y: 2 },
-    }).setInteractive({ useHandCursor: true });
-    playAgain.on('pointerdown', () => this.playAgain());
-    if (DEBUG) this.sourceTag = this.add.text(305, 8, 'FALLBACK', { fontFamily: 'Press Start 2P', fontSize: '4px', color: '#8193a8' }).setOrigin(1, 0);
+
+    const overlay = document.createElement('div');
+    overlay.style.cssText = `position:absolute;inset:0;z-index:100;display:grid;place-items:center;background:#0d1220;font-family:"Press Start 2P",monospace;color:#f4f4f4;`;
+    const panel = document.createElement('main');
+    panel.style.cssText = `box-sizing:border-box;width:min(920px,96%);max-height:96%;overflow:auto;padding:24px;border:9px solid ${silver};outline:3px solid ${ink};background:#1a1c2c;box-shadow:9px 9px #0d1220;`;
+    const header = document.createElement('div');
+    header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:16px;';
+    const title = document.createElement('div');
+    title.textContent = `${run.playerName.toUpperCase()}'S DEMO DAY RECAP`;
+    title.style.cssText = `font-size:24px;color:#41a6f6;line-height:1.5;${font}`;
+    header.append(title);
+    if (DEBUG) {
+      this.sourceTag = document.createElement('span');
+      this.sourceTag.textContent = 'FALLBACK';
+      this.sourceTag.style.cssText = `font-size:16px;color:#94b0c2;${font}`;
+      header.append(this.sourceTag);
+    }
+    const rankRow = document.createElement('div');
+    rankRow.style.cssText = 'display:flex;align-items:center;gap:24px;margin:16px 0 8px;';
+    const rankLetter = document.createElement('strong');
+    rankLetter.textContent = rank.rank;
+    rankLetter.style.cssText = `font-size:64px;line-height:1.1;color:#ffcd75;${font}`;
+    const rankTitle = document.createElement('strong');
+    rankTitle.textContent = rank.title.toUpperCase();
+    rankTitle.style.cssText = `font-size:24px;color:#f4f4f4;line-height:1.5;${font}`;
+    rankRow.append(rankLetter, rankTitle);
+    const stats = document.createElement('p');
+    stats.textContent = `IMP ${data.impression ?? 0}  CONF ${data.confidence ?? 0}  PROG ${run.progress}  ENERGY ${run.energy}  MORALE ${run.morale}  BUGS ${run.bugs}`;
+    stats.style.cssText = `font-size:16px;line-height:1.7;color:#94b0c2;margin:8px 0;${font}`;
+    const cuts = document.createElement('p');
+    cuts.textContent = `CUT FEATURES: ${run.cutFeatures.length ? run.cutFeatures.join(', ') : 'NONE'}`;
+    cuts.style.cssText = `font-size:16px;line-height:1.6;color:#41a6f6;margin:8px 0 16px;${font}`;
+    const postmortem = document.createElement('section');
+    postmortem.style.cssText = 'padding:20px;border:6px solid #566c86;background:#20263b;';
+    const postTitle = document.createElement('div');
+    postTitle.textContent = 'POST-MORTEM';
+    postTitle.style.cssText = `font-size:16px;color:#ffcd75;margin-bottom:12px;${font}`;
+    const headline = document.createElement('h2');
+    headline.textContent = 'ASSEMBLING THE LESSONS...';
+    headline.style.cssText = `font-size:24px;line-height:1.5;color:#f4f4f4;margin:0 0 12px;${font}`;
+    this.recapBody = document.createElement('p');
+    this.recapBody.textContent = 'The Judge is assembling a post-mortem from your run...';
+    this.recapBody.style.cssText = `font-size:16px;line-height:1.7;color:#d6e1ef;margin:0 0 12px;${font}`;
+    this.tipText = document.createElement('p');
+    this.tipText.style.cssText = `font-size:16px;line-height:1.7;color:#a7f070;margin:0;${font}`;
+    postmortem.append(postTitle, headline, this.recapBody, this.tipText);
+    const footer = document.createElement('footer');
+    footer.style.cssText = 'display:grid;grid-template-columns:1fr auto;gap:10px 16px;align-items:center;margin-top:16px;';
+    const shareLabel = document.createElement('div');
+    shareLabel.textContent = 'SHARE';
+    shareLabel.style.cssText = `font-size:16px;color:#41a6f6;${font}`;
+    const share = document.createElement('div');
+    share.textContent = this.shareLine;
+    share.style.cssText = `font-size:16px;line-height:1.5;color:#f4f4f4;overflow-wrap:anywhere;${font}`;
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display:flex;gap:12px;grid-row:1 / span 2;grid-column:2;';
+    this.copyButton = this.makeButton('COPY', () => void this.copyShareLine());
+    const playAgain = this.makeButton('PLAY AGAIN', () => this.playAgain());
+    actions.append(this.copyButton, playAgain);
+    footer.append(shareLabel, share, actions);
+    panel.append(header, rankRow, stats, cuts, postmortem, footer);
+    overlay.append(panel);
+    document.querySelector('#app')?.append(overlay);
+    this.overlay = overlay;
+
     const keyboard = this.input.keyboard;
     keyboard?.on('keydown-ENTER', this.playAgain, this);
     keyboard?.on('keydown-SPACE', this.playAgain, this);
     this.events.once('shutdown', () => {
       keyboard?.off('keydown-ENTER', this.playAgain, this);
       keyboard?.off('keydown-SPACE', this.playAgain, this);
+      this.overlay?.remove();
+      this.overlay = undefined;
     });
     void this.loadPostMortem(run, rank, headline, this.lifecycleToken);
   }
 
-  private async loadPostMortem(run: RecapState, rank: { rank: string; title: string }, headline: Phaser.GameObjects.Text, token: number): Promise<void> {
+  private makeButton(label: string, action: () => void): HTMLButtonElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.style.cssText = `font:16px "Press Start 2P",monospace;color:#ffcd75;background:#333c57;border:3px solid #94b0c2;padding:14px 16px;cursor:pointer;`;
+    button.addEventListener('click', action);
+    return button;
+  }
+
+  private async loadPostMortem(run: RecapState, rank: { rank: string; title: string }, headline: HTMLHeadingElement, token: number): Promise<void> {
     const result = await generateRecap(run, run.history, rank);
     if (!this.scene.isActive() || token !== this.lifecycleToken) return;
     this.setSource(result.source);
     this.showPostMortem(result, headline);
   }
 
-  private showPostMortem(copy: RecapCopy, headline: Phaser.GameObjects.Text): void {
-    headline.setText(copy.headline.toUpperCase());
-    this.recapBody.setText(copy.postmortem);
-    this.tipText.setText(`TIP: ${copy.tip}`);
+  private showPostMortem(copy: RecapCopy, headline: HTMLHeadingElement): void {
+    headline.textContent = copy.headline.toUpperCase();
+    this.recapBody.textContent = copy.postmortem;
+    this.tipText.textContent = `TIP: ${copy.tip}`;
   }
 
   private setSource(source: ApiSource): void {
-    this.sourceTag?.setText(source === 'ai' ? 'AI' : 'FALLBACK');
+    if (this.sourceTag) this.sourceTag.textContent = source === 'ai' ? 'AI' : 'FALLBACK';
   }
 
   private async copyShareLine(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(this.shareLine);
-    } catch {
+    try { await navigator.clipboard.writeText(this.shareLine); }
+    catch {
       const helper = document.createElement('textarea');
       helper.value = this.shareLine;
       helper.style.position = 'fixed';
@@ -119,9 +152,9 @@ export class RecapScene extends Phaser.Scene {
       document.execCommand('copy');
       helper.remove();
     }
-    this.copyButton.setText('COPIED!');
+    this.copyButton.textContent = 'COPIED!';
     sfx.play('menu');
-    this.time.delayedCall(1200, () => this.copyButton.setText('COPY'));
+    this.time.delayedCall(1200, () => { this.copyButton.textContent = 'COPY'; });
   }
 
   private playAgain(): void {

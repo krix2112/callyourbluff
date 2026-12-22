@@ -1,6 +1,12 @@
-﻿# Hackathon Panic Sim
+# Hackathon Panic Sim
 
 A Phaser 3 + TypeScript browser game prototype with a procedural dev room and server-backed AI crisis events.
+
+## Pixel rendering
+
+The Phaser canvas uses a 960 × 540 logical size. Scene content stays authored on the 320 × 180 design grid and the shared `PX = 3` camera mapping draws each art pixel as a 3 × 3 block. The bundled Press Start 2P font is rasterized at three times its authored size, then scaled by the same integer factor. The canvas uses nearest-neighbor CSS scaling for crisp display at different viewport sizes.
+
+Procedural sprites use the shared 16-color palette in `src/config/palette.ts`; all temporary texture creation remains in `src/systems/placeholderArt.ts`.
 
 ## Requirements
 

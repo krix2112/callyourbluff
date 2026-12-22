@@ -24,26 +24,26 @@ export class EventPopup {
     this.overlay = document.createElement('div');
     this.overlay.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;background:#080d16b8;z-index:1000;font-family:"Press Start 2P";color:#f6f4e8;';
     this.card = document.createElement('section');
-    this.card.style.cssText = 'position:relative;box-sizing:border-box;width:min(300px,94%);padding:12px;border:3px solid #9fb5ce;background:#17202c;box-shadow:4px 4px #080d16;image-rendering:pixelated;';
+    this.card.style.cssText = 'position:relative;box-sizing:border-box;width:min(900px,94%);padding:32px;border:9px solid #9fb5ce;background:#17202c;box-shadow:4px 4px #080d16;image-rendering:pixelated;';
     this.sourceTag = document.createElement('span');
-    this.sourceTag.style.cssText = 'position:absolute;top:4px;right:6px;font:7px "Press Start 2P";color:#7c8da0;';
+    this.sourceTag.style.cssText = 'position:absolute;top:12px;right:18px;font:16px "Press Start 2P";color:#7c8da0;';
     this.updateSourceTag(event.source);
     const heading = document.createElement('h2');
     heading.textContent = event.title;
-    heading.style.cssText = 'font-size:14px;margin:0 0 7px;color:#f6d365;';
+    heading.style.cssText = 'font-size:32px;margin:0 0 21px;color:#f6d365;';
     const description = document.createElement('p');
     description.textContent = event.text;
-    description.style.cssText = 'font-size:10px;line-height:1.5;margin:0 0 8px;';
+    description.style.cssText = 'font-size:24px;line-height:1.5;margin:0 0 24px;';
     this.status = document.createElement('div');
     this.status.textContent = 'Choose quickly: 10s';
-    this.status.style.cssText = 'font-size:9px;color:#a9d7ff;margin-bottom:7px;';
+    this.status.style.cssText = 'font-size:16px;color:#a9d7ff;margin-bottom:21px;';
     const buttons = document.createElement('div');
-    buttons.style.cssText = 'display:grid;gap:4px;';
+    buttons.style.cssText = 'display:grid;gap:12px;';
     event.choices.forEach((choice, index) => {
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = `${index + 1}. ${choice.label} — ${choice.hint}`;
-      button.style.cssText = 'font:9px "Press Start 2P";text-align:left;color:#fff;background:#2a3b50;border:1px solid #7186a1;padding:5px;cursor:pointer;';
+      button.textContent = `${index + 1}. ${choice.label} â€” ${choice.hint}`;
+      button.style.cssText = 'font:16px "Press Start 2P";text-align:left;color:#fff;background:#2a3b50;border:1px solid #7186a1;padding:15px;cursor:pointer;';
       button.addEventListener('click', () => void this.choose(choice.label, index));
       buttons.append(button);
     });
@@ -51,7 +51,7 @@ export class EventPopup {
     this.input.type = 'text';
     this.input.maxLength = 80;
     this.input.placeholder = 'or type your own move...';
-    this.input.style.cssText = 'box-sizing:border-box;width:100%;margin-top:8px;padding:6px;color:#fff;background:#101722;border:1px solid #7186a1;font:9px "Press Start 2P";';
+    this.input.style.cssText = 'box-sizing:border-box;width:100%;margin-top:24px;padding:18px;color:#fff;background:#101722;border:1px solid #7186a1;font:16px "Press Start 2P";';
     this.input.addEventListener('keydown', (event) => {
       event.stopPropagation();
       if (event.key === 'Enter' && this.input.value.trim()) {
@@ -115,9 +115,9 @@ export class EventPopup {
     this.card.append(this.sourceTag);
     const story = document.createElement('p');
     story.textContent = result.story;
-    story.style.cssText = 'font-size:11px;line-height:1.5;margin:0 0 10px;color:#f6d365;';
+    story.style.cssText = 'font-size:24px;line-height:1.5;margin:0 0 30px;color:#f6d365;';
     const deltas = document.createElement('p');
-    deltas.style.cssText = 'font-size:9px;margin:0;';
+    deltas.style.cssText = 'font-size:16px;margin:0;';
     deltas.innerHTML = [
       deltaText('progress', result.progress), deltaText('energy', result.energy),
       deltaText('morale', result.morale), deltaText('bugs', result.bugs),
