@@ -5,7 +5,7 @@ import { ACHIEVEMENTS, PICKUP_DEFS, RUN_MODIFIERS, SPRINT_QUESTS, type PickupKin
 import { gameState, saveLifetimeBrews } from '../state/gameState';
 import { EventManager } from '../systems/EventManager';
 import { judgeAction, type CrisisEvent } from '../systems/aiClient';
-import { attachCrtHotkey, floatingText, hitStop, shakeCamera, spawnSparkles } from '../systems/juice';
+import { attachCrtHotkey, floatingText, hitStop, shakeCamera, spawnBugSplat, spawnConfetti, spawnSparkles } from '../systems/juice';
 import { createPlaceholderTextures, TEXTURES } from '../systems/placeholderArt';
 import { createSeededRng } from '../systems/rng';
 import { sfx } from '../systems/sfx';
@@ -39,6 +39,20 @@ interface ActivePickup {
   glow: Phaser.GameObjects.Ellipse;
   expiresAtMs: number;
 }
+
+interface FloorBug {
+  sprite: Phaser.GameObjects.Image;
+  vx: number;
+  vy: number;
+  turnAtMs: number;
+}
+
+const TEAMMATE_WAYPOINTS = [
+  { x: 160, y: 48 },
+  { x: 196, y: 58 },
+  { x: 160, y: 66 },
+  { x: 124, y: 58 },
+] as const;
 
 const TEAMMATE_LINES = [
   'It works on my machine. It is my machine.',
@@ -98,6 +112,22 @@ export class GameScene extends Phaser.Scene {
   private questProgress = 0;
   private questPoolIndex = 0;
   private questOrder: SprintQuestDef[] = [];
+  private clockHands?: Phaser.GameObjects.Graphics;
+  private windowSky?: Phaser.GameObjects.Graphics;
+  private roomTint?: Phaser.GameObjects.Rectangle;
+  private energyVignette?: Phaser.GameObjects.Graphics;
+  private teammateWaypointIdx = 0;
+  private teammatePauseUntil = 0;
+  private emoteBubble?: Phaser.GameObjects.Text;
+  private mentorSprite?: Phaser.GameObjects.Image;
+  private floorBugs: FloorBug[] = [];
+  private bugSpawnElapsedMs = 0;
+  private moraleSparkleMs = 0;
+  private propAnimMs = 0;
+  private propAlt = false;
+  private lavaLamp?: Phaser.GameObjects.Image;
+  private lavaGlow?: Phaser.GameObjects.Ellipse;
+  private serverRack?: Phaser.GameObjects.Image;
 
   constructor() { super('GameScene'); }
 
@@ -122,6 +152,13 @@ export class GameScene extends Phaser.Scene {
     this.finalVignette = undefined;
     this.finalBanner = undefined;
     this.activePickups = [];
+    this.floorBugs = [];
+    this.teammateWaypointIdx = 0;
+    this.teammatePauseUntil = 0;
+    this.mentorSprite = undefined;
+    this.emoteBubble = undefined;
+    this.bugSpawnElapsedMs = 0;
+    this.moraleSparkleMs = 0;
     this.runToken += 1;
     this.eventManager.reset();
     this.initQuests();
@@ -161,6 +198,9 @@ export class GameScene extends Phaser.Scene {
       this.mentorOverlay?.remove();
       this.mentorOverlay = undefined;
       this.clearPickups();
+      this.clearFloorBugs();
+      this.mentorSprite?.destroy();
+      this.mentorSprite = undefined;
     });
 
     this.openModifierPicker();
@@ -198,6 +238,7 @@ export class GameScene extends Phaser.Scene {
 
     this.checkMilestones();
     this.updatePickups(delta);
+    this.updateLivingWorld(delta);
 
     if (this.collapsed) {
       if (this.time.now >= this.collapsingUntil) {
@@ -269,8 +310,38 @@ export class GameScene extends Phaser.Scene {
     }
     if (!this.mentorDone && ratio >= BALANCE.difficulty.mentorVisitRatio) {
       this.mentorDone = true;
-      this.openMentorVisit();
+      this.startMentorWalkIn();
     }
+  }
+
+  private startMentorWalkIn(): void {
+    this.mentorSprite?.destroy();
+    this.mentorSprite = this.add.image(160, 158, TEXTURES.mentor).setDepth(6);
+    floatingText(this, 160, 146, 'MENTOR!', '#73eff7');
+    this.tweens.add({
+      targets: this.mentorSprite,
+      y: 112,
+      duration: 950,
+      ease: 'Sine.easeOut',
+      onComplete: () => {
+        if (this.scene.isActive()) this.openMentorVisit();
+      },
+    });
+  }
+
+  private dismissMentorSprite(): void {
+    const sprite = this.mentorSprite;
+    if (!sprite) return;
+    this.tweens.add({
+      targets: sprite,
+      y: 162,
+      alpha: 0,
+      duration: 850,
+      onComplete: () => {
+        sprite.destroy();
+        if (this.mentorSprite === sprite) this.mentorSprite = undefined;
+      },
+    });
   }
 
   private openMentorVisit(): void {
@@ -297,6 +368,7 @@ export class GameScene extends Phaser.Scene {
         this.input.keyboard.resetKeys();
       }
       cb();
+      this.dismissMentorSprite();
     };
 
     const accept = document.createElement('button');
@@ -435,6 +507,10 @@ export class GameScene extends Phaser.Scene {
     this.add.image(160, 92, TEXTURES.rug).setDepth(1);
     this.add.image(114, 24, TEXTURES.poster).setScale(1).setDepth(3);
     this.add.image(185, 24, TEXTURES.window).setScale(1).setDepth(3);
+    this.windowSky = this.add.graphics().setDepth(3);
+    this.roomTint = this.add.rectangle(160, 96, 320, 156, 0x29366f, 0).setDepth(17);
+    this.energyVignette = this.add.graphics().setDepth(17);
+
     const light = this.add.graphics().setDepth(1);
     light.fillStyle(0xffcd75, 0.08).fillTriangle(170, 36, 200, 36, 224, 132);
     light.fillStyle(0x1a1c2c, 0.18).fillRect(0, 18, 6, 162).fillRect(314, 18, 6, 162).fillRect(0, 174, 320, 6);
@@ -444,10 +520,193 @@ export class GameScene extends Phaser.Scene {
     }
     const clock = this.add.graphics().setDepth(3);
     clock.fillStyle(0xb8c8d7).fillCircle(42, 24, 6).lineStyle(1, 0x27384a).strokeCircle(42, 24, 5);
-    clock.lineStyle(1, 0x27384a).lineBetween(42, 24, 42, 20).lineBetween(42, 24, 45, 25);
+    this.clockHands = this.add.graphics().setDepth(4);
+    this.updateWallClock();
+    this.updateDayNightCycle();
+
+    // Decorative animated props: lava lamp + blinking server rack
+    this.lavaGlow = this.add.ellipse(228, 34, 18, 12, 0xef7d57, 0.22).setDepth(2);
+    this.lavaLamp = this.add.image(228, 30, TEXTURES.lavaLampA).setDepth(4);
+    this.serverRack = this.add.image(294, 36, TEXTURES.serverRackA).setDepth(4);
+
     const cable = this.add.graphics().setDepth(2);
     cable.lineStyle(1, 0x17202c).lineBetween(20, 33, 20, 45).lineBetween(20, 45, 32, 45);
     cable.lineStyle(1, 0x17202c).lineBetween(284, 34, 284, 46).lineBetween(284, 46, 298, 46);
+  }
+
+  private updateLivingWorld(delta: number): void {
+    this.updateWallClock();
+    this.updateDayNightCycle();
+    this.updateEnergyMood();
+    this.updateTeammateWander(delta);
+    this.updateFloorBugs(delta);
+
+    this.propAnimMs += delta;
+    if (this.propAnimMs >= 550) {
+      this.propAnimMs = 0;
+      this.propAlt = !this.propAlt;
+      this.lavaLamp?.setTexture(this.propAlt ? TEXTURES.lavaLampB : TEXTURES.lavaLampA);
+      this.lavaGlow?.setAlpha(this.propAlt ? 0.34 : 0.18).setFillStyle(this.propAlt ? 0xffcd75 : 0xef7d57);
+      this.serverRack?.setTexture(this.propAlt ? TEXTURES.serverRackB : TEXTURES.serverRackA);
+    }
+
+    if (gameState.morale >= 85) {
+      this.moraleSparkleMs += delta;
+      if (this.moraleSparkleMs >= 2200) {
+        this.moraleSparkleMs = 0;
+        spawnConfetti(this, 60 + Math.random() * 200, 34, 6);
+      }
+    }
+  }
+
+  private updateWallClock(): void {
+    if (!this.clockHands) return;
+    const ratio = Phaser.Math.Clamp(this.elapsedMs / BALANCE.roundDurationMs, 0, 1);
+    const totalMinutes = BALANCE.clockStartMinutes + (BALANCE.clockEndMinutes - BALANCE.clockStartMinutes) * ratio;
+    const hourAngle = (((totalMinutes / 60) % 12) / 12) * Math.PI * 2 - Math.PI / 2;
+    const minAngle = ((totalMinutes % 60) / 60) * Math.PI * 2 - Math.PI / 2;
+    this.clockHands.clear();
+    this.clockHands.lineStyle(1, 0x1a1c2c);
+    this.clockHands.lineBetween(42, 24, Math.round(42 + Math.cos(hourAngle) * 3), Math.round(24 + Math.sin(hourAngle) * 3));
+    this.clockHands.lineStyle(1, 0xb13e53);
+    this.clockHands.lineBetween(42, 24, Math.round(42 + Math.cos(minAngle) * 5), Math.round(24 + Math.sin(minAngle) * 5));
+  }
+
+  private updateDayNightCycle(): void {
+    if (!this.windowSky || !this.roomTint) return;
+    const ratio = Phaser.Math.Clamp(this.elapsedMs / BALANCE.roundDurationMs, 0, 1);
+    let sky = 0x41a6f6;
+    let tintColor = 0xffcd75;
+    let tintAlpha = 0.02;
+    if (ratio < 0.35) {
+      sky = 0x41a6f6; tintColor = 0xffcd75; tintAlpha = 0.02;
+    } else if (ratio < 0.65) {
+      sky = 0xffcd75; tintColor = 0xef7d57; tintAlpha = 0.05;
+    } else if (ratio < 0.85) {
+      sky = 0xef7d57; tintColor = 0x5d275d; tintAlpha = 0.1;
+    } else {
+      sky = 0x29366f; tintColor = 0x1a1c2c; tintAlpha = 0.17;
+    }
+    this.windowSky.clear().fillStyle(sky, 0.82);
+    this.windowSky.fillRect(173, 16, 11, 7).fillRect(186, 16, 11, 7).fillRect(173, 25, 11, 7).fillRect(186, 25, 11, 7);
+    if (ratio >= 0.72) {
+      this.windowSky.fillStyle(0xf4f4f4, 0.9).fillRect(176, 18, 1, 1).fillRect(191, 20, 1, 1).fillRect(189, 27, 1, 1);
+    }
+    this.roomTint.setFillStyle(tintColor, tintAlpha);
+  }
+
+  private updateEnergyMood(): void {
+    if (!this.energyVignette) return;
+    this.energyVignette.clear();
+    if (gameState.energy >= 35) return;
+    const intensity = Phaser.Math.Clamp((35 - gameState.energy) / 35, 0, 1);
+    const alpha = 0.18 + intensity * 0.42;
+    this.energyVignette.fillStyle(0x1a1c2c, alpha);
+    this.energyVignette.fillRect(0, 16, 320, 16).fillRect(0, 148, 320, 32);
+    this.energyVignette.fillRect(0, 32, 24, 116).fillRect(296, 32, 24, 116);
+  }
+
+  private updateTeammateWander(delta: number): void {
+    const station = this.stations.find((s) => s.id === 'teammate');
+    if (!station) return;
+    if (this.elapsedMs >= this.teammatePauseUntil) {
+      const target = TEAMMATE_WAYPOINTS[this.teammateWaypointIdx]!;
+      const dist = Phaser.Math.Distance.Between(station.object.x, station.object.y, target.x, target.y);
+      if (dist < 2) {
+        this.teammateWaypointIdx = (this.teammateWaypointIdx + 1) % TEAMMATE_WAYPOINTS.length;
+        this.teammatePauseUntil = this.elapsedMs + 2200;
+      } else {
+        const speed = 18 * delta / 1000;
+        const nx = station.object.x + ((target.x - station.object.x) / dist) * speed;
+        const ny = station.object.y + ((target.y - station.object.y) / dist) * speed;
+        station.object.setPosition(nx, ny);
+        station.x = nx;
+        station.y = ny;
+        const bounds = station.object.getBounds();
+        station.labelText.setPosition(nx, bounds.top - 1);
+        station.promptY = bounds.top - 13;
+        station.prompt.setPosition(nx, station.promptY);
+      }
+    }
+
+    // Reactive emote bubble based on run stats
+    const emote = gameState.bugs >= 4 ? '!!' : gameState.energy < 25 ? '...' : gameState.morale >= 85 ? '<3' : '';
+    if (emote) {
+      if (!this.emoteBubble) {
+        this.emoteBubble = this.add.text(station.x + 8, station.y - 12, emote, {
+          fontFamily: 'Press Start 2P', fontSize: '8px', color: '#1a1c2c', backgroundColor: '#ffcd75', padding: { x: 1, y: 1 },
+        }).setOrigin(0, 1).setDepth(11);
+      }
+      const bg = gameState.bugs >= 4 ? '#ef7d57' : gameState.morale >= 85 ? '#a7f070' : '#94b0c2';
+      this.emoteBubble.setText(emote).setBackgroundColor(bg).setPosition(station.x + 7, station.y - 12).setVisible(true);
+    } else if (this.emoteBubble) {
+      this.emoteBubble.setVisible(false);
+    }
+  }
+
+  private updateFloorBugs(delta: number): void {
+    const desired = Math.min(5, Math.floor(gameState.bugs / 2));
+    this.bugSpawnElapsedMs += delta;
+    if (this.floorBugs.length < desired && this.bugSpawnElapsedMs >= 2600) {
+      this.bugSpawnElapsedMs = 0;
+      const bx = 48 + Math.random() * 224;
+      const by = 60 + Math.random() * 82;
+      const sprite = this.add.image(bx, by, TEXTURES.floorBug).setDepth(5).setInteractive({ useHandCursor: true });
+      const bug: FloorBug = {
+        sprite,
+        vx: (Math.random() - 0.5) * 28,
+        vy: (Math.random() - 0.5) * 24,
+        turnAtMs: this.elapsedMs + 1400,
+      };
+      sprite.on('pointerdown', () => this.squashBug(bug));
+      this.floorBugs.push(bug);
+    }
+
+    for (let i = this.floorBugs.length - 1; i >= 0; i--) {
+      const bug = this.floorBugs[i]!;
+      if (!bug.sprite.active) {
+        this.floorBugs.splice(i, 1);
+        continue;
+      }
+      if (this.elapsedMs >= bug.turnAtMs) {
+        bug.vx = (Math.random() - 0.5) * 30;
+        bug.vy = (Math.random() - 0.5) * 24;
+        bug.turnAtMs = this.elapsedMs + 1000 + Math.random() * 1400;
+      }
+      const nx = Phaser.Math.Clamp(bug.sprite.x + bug.vx * delta / 1000, 26, 294);
+      const ny = Phaser.Math.Clamp(bug.sprite.y + bug.vy * delta / 1000, 44, 148);
+      bug.sprite.setPosition(nx, ny);
+      if (Phaser.Math.Distance.Between(this.player.x, this.player.y, nx, ny) < 12) {
+        this.squashBug(bug);
+      }
+    }
+  }
+
+  private squashBug(bug: FloorBug): void {
+    const idx = this.floorBugs.indexOf(bug);
+    if (idx === -1) return;
+    this.floorBugs.splice(idx, 1);
+    const x = bug.sprite.x;
+    const y = bug.sprite.y;
+    bug.sprite.destroy();
+    sfx.play('squash');
+    spawnBugSplat(this, x, y);
+    gameState.squashedBugs += 1;
+    const pts = gameState.addScore(BALANCE.combo.bugSquashScore);
+    if (gameState.squashedBugs % 2 === 0 && gameState.bugs > 0) {
+      gameState.applyDelta({ bugs: -1 });
+      gameState.bugsFixed += 1;
+      this.advanceQuest('fix-bugs-3', 1);
+      floatingText(this, x, y - 6, `-1B +${pts}`, '#a7f070');
+    } else {
+      floatingText(this, x, y - 6, `SQUASH! +${pts}`, '#ffcd75');
+    }
+    if (gameState.squashedBugs >= 5) this.unlockAchievement('bug-squasher');
+  }
+
+  private clearFloorBugs(): void {
+    for (const bug of this.floorBugs) bug.sprite.destroy();
+    this.floorBugs = [];
   }
 
   private createStations(): void {
