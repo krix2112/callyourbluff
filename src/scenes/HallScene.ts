@@ -153,6 +153,7 @@ export class HallScene extends Phaser.Scene {
       if (e.key === 'Tab') { e.preventDefault(); this.toggleMap(); }
       else if (e.key === 'm' || e.key === 'M') { if (!this.modal) this.toggleMap(); }
       else if (e.key === 'n' || e.key === 'N') { this.openNotebook(); }
+      else if (e.key === 'x' || e.key === 'X') { this.openBonusLabMenu(); }
       else if (e.key === 'v' || e.key === 'V') {
         const next = !audio.getSettings().visionRadius;
         audio.updateSettings({ visionRadius: next });
@@ -726,6 +727,7 @@ export class HallScene extends Phaser.Scene {
     br.style.cssText = 'position:absolute;bottom:10px;right:10px;display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;pointer-events:auto;';
     br.append(
       makeButton({ label: 'USE [E]', bg: c.forest, border: c.lime, fontSize: 8, padding: '6px 7px', onClick: () => this.handleInteract() }),
+      makeButton({ label: 'LAB [X]', bg: c.navy, border: c.gold, fontSize: 8, padding: '6px 7px', onClick: () => this.openBonusLabMenu() }),
       makeButton({ label: 'REWIND [Z]', bg: c.plum, border: c.pink, fontSize: 8, padding: '6px 7px', onClick: () => this.tryGitRewind() }),
       makeButton({ label: 'STANDUP [R]', bg: c.crimson, border: c.coral, fontSize: 8, padding: '6px 7px', onClick: () => this.tryStandup() }),
       makeButton({ label: 'ASSIST [F]', bg: c.teal, border: c.mint, fontSize: 8, padding: '6px 7px', onClick: () => this.tryAssist() }),
@@ -1111,6 +1113,61 @@ export class HallScene extends Phaser.Scene {
     row.style.cssText = 'display:flex;gap:8px;';
     row.append(send, skip);
     panel.append(h, p, input, reply, row);
+    ov.append(panel);
+    this.modal = ov;
+  }
+
+  private openBonusLabMenu(): void {
+    if (this.activeRunner || this.modal) return;
+    const c = pal();
+    const ov = openOverlay(1420);
+    const panel = makePanel(16, c.gold);
+    panel.style.width = 'min(680px, 94%)';
+    const hdr = document.createElement('div');
+    hdr.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;';
+    const h = document.createElement('h2');
+    h.textContent = 'SPECIAL CHALLENGES (BONUS PTS)';
+    h.style.cssText = `font-size:12px;color:${c.gold};margin:0;`;
+    hdr.append(h, makeButton({ label: 'CLOSE', fontSize: 8, padding: '5px 8px', onClick: () => this.closeModal() }));
+    const grid = document.createElement('div');
+    grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;';
+    const items: Array<{ label: string; kind: 'regex' | 'sql' | 'merge' | 'bigo' | 'security' | 'unittest' | 'circuit' | 'branch' | 'pair' }> = [
+      { label: 'REGEX DUEL', kind: 'regex' },
+      { label: 'SQL BUILDER', kind: 'sql' },
+      { label: 'MERGE RESOLVER', kind: 'merge' },
+      { label: 'BIG-O FIRE', kind: 'bigo' },
+      { label: 'SECURITY PATCH', kind: 'security' },
+      { label: 'UNIT TEST HUNT', kind: 'unittest' },
+      { label: 'LOGIC CIRCUIT', kind: 'circuit' },
+      { label: 'BRANCH MERGE', kind: 'branch' },
+      { label: 'PAIR RHYTHM', kind: 'pair' },
+    ];
+    items.forEach((it) => {
+      grid.append(makeButton({
+        label: it.label, bg: c.navy, border: c.mint, fontSize: 8,
+        onClick: () => {
+          this.closeModal();
+          const runner = createMinigameRunner(it.kind);
+          this.activeRunner = runner;
+          if (this.input.keyboard) { this.input.keyboard.resetKeys(); this.input.keyboard.enabled = false; }
+          void runner.start(
+            { id: `sp-${it.kind}`, desk: 'debug', title: it.label, difficulty: this.run.difficultyTier === 'cto' ? 'hard' : this.run.difficultyTier === 'intern' ? 'easy' : 'medium' },
+            { problem: this.run.problem, rng: this.run.rng, teamProgressRatio: this.run.tasks.getTeamProgressRatio(), unfixedBugs: this.run.tasks.getBrokenCount(), colorblind: audio.getSettings().colorblindPalette, onMistake: (m) => this.run.mistakes.record(m.type, it.label, this.run.elapsedSec, m.detail) },
+          ).then((res) => {
+            this.activeRunner = undefined;
+            if (this.input.keyboard) { this.input.keyboard.enabled = true; this.input.keyboard.resetKeys(); }
+            if (res.detail) this.run.reviewExplanations.push({ title: it.label, note: res.detail });
+            if (res.success) {
+              const pts = Math.round((it.kind === 'branch' ? 200 : 110) * (0.6 + res.quality * 0.6));
+              this.run.points += pts;
+              this.run.sabotageAmmo += 1;
+              showToast('CHALLENGE WON!', `${it.label}: +${pts} pts`, '#a7f070', 2200);
+            }
+          });
+        },
+      }));
+    });
+    panel.append(hdr, grid);
     ov.append(panel);
     this.modal = ov;
   }

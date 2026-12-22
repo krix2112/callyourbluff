@@ -311,4 +311,34 @@ export const ALGO_PUZZLES: readonly AlgoPuzzle[] = [
     tests: stdTests(['[3,0,1]', '2'], ['[0,1]', '2'], ['[1]', '0'], ['1e5 elems', 'ok']),
     rivals: [{ name: 'Dee', ms: 8 }, { name: 'Sol', ms: 13 }, { name: 'Vik', ms: 20 }],
   },
+  ...Array.from({ length: 20 }, (_, i): AlgoPuzzle => {
+    const num = 21 + i;
+    const topics = ['Arrays', 'Strings', 'Hashing', 'Two Pointers', 'Binary Search', 'DP-Lite'] as const;
+    const diffs = ['easy', 'medium', 'hard'] as const;
+    const base = [
+      { title: 'Best Buy/Sell', stmt: 'Track min price so far to maximize single profit.', sample: '[7,1,5,3,6] -> 5', tpl: ['let minP = Infinity, best = 0;', 'for (const p of prices) {', '  ___', '}'], ok: 'minP = Math.min(minP, p); best = Math.max(best, p - minP);', bad1: 'best = Math.max(best, p - prices[0]);', bad2: 'minP = Math.max(minP, p);' },
+      { title: 'Valid Parentheses', stmt: 'Use a stack to validate matching brackets.', sample: '"()[]{}" -> true', tpl: ['const st = [];', 'for (const ch of s) {', '  ___', '}'], ok: 'if (open(ch)) st.push(ch); else if (st.pop() !== match(ch)) return false;', bad1: 'if (open(ch)) st.push(ch); else st.shift();', bad2: 'return s.length % 2 === 0;' },
+      { title: 'Two-Sum Sorted', stmt: 'Shrink pointers from both ends of sorted array.', sample: '[2,7,11], t=9 -> [0,1]', tpl: ['let l = 0, r = nums.length - 1;', 'while (l < r) {', '  ___', '}'], ok: 'const s = nums[l] + nums[r]; if (s === t) return [l, r]; s < t ? l++ : r--;', bad1: 'l++; r--;', bad2: 'if (nums[l] + nums[r] < t) r--; else l++;' },
+      { title: 'Min Steps DP', stmt: 'Find min cost to climb stairs from 0 or 1.', sample: '[10,15,20] -> 15', tpl: ['let a = cost[0], b = cost[1];', 'for (let i = 2; i < cost.length; i++) {', '  ___', '}'], ok: 'const next = cost[i] + Math.min(a, b); a = b; b = next;', bad1: 'a = b; b = cost[i];', bad2: 'b += cost[i];' },
+    ][i % 4]!;
+    return {
+      id: `alg-${num}`,
+      title: `${base.title} #${Math.floor(i / 4) + 1}`,
+      topic: topics[i % topics.length]!,
+      difficulty: diffs[i % diffs.length]!,
+      mode: 'fill',
+      statement: base.stmt,
+      sampleIO: base.sample,
+      constraints: 'n <= 1e5',
+      complexity: 'O(n) time',
+      template: base.tpl,
+      options: [
+        { code: base.ok, verdict: 'AC', runtimeMs: 12 + (i % 8), note: 'Maintains the optimal loop invariant.' },
+        { code: base.bad1, verdict: 'WA', failTestIndex: 1, runtimeMs: 11, note: 'Breaks on edge case order.' },
+        { code: base.bad2, verdict: 'TLE', failTestIndex: 3, runtimeMs: 1850, note: 'Wrong update fails scale case.' },
+      ],
+      tests: stdTests(['sample', 'ok'], ['edge', 'ok'], ['dup', 'ok'], ['1e5', 'ok']),
+      rivals: [{ name: 'Asha', ms: 15 }, { name: 'Leo', ms: 24 }, { name: 'Zed', ms: 38 }],
+    };
+  }),
 ];
