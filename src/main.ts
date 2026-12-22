@@ -7,6 +7,9 @@ import { BootScene } from './scenes/BootScene';
 import { TitleScene } from './scenes/TitleScene';
 import { NameScene } from './scenes/NameScene';
 import { LobbyScene } from './scenes/LobbyScene';
+import { LevelSelectScene } from './scenes/LevelSelectScene';
+import { ShopScene } from './scenes/ShopScene';
+import { PerkDraftScene } from './scenes/PerkDraftScene';
 import { BriefingScene } from './scenes/BriefingScene';
 import { HallScene } from './scenes/HallScene';
 import { InterviewScene } from './scenes/InterviewScene';
@@ -48,6 +51,9 @@ const launch = (): void => {
       TitleScene,
       NameScene,
       LobbyScene,
+      LevelSelectScene,
+      ShopScene,
+      PerkDraftScene,
       BriefingScene,
       HallScene,
       InterviewScene,

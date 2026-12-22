@@ -8,7 +8,37 @@ export interface GameSettings {
   visionRadius: boolean;
   reducedMotion: boolean;
   colorblindPalette: boolean;
+  uiScale: number; // 0.9 | 1 | 1.15
+  keybinds: { interact: string; standup: string; assist: string; rewind: string; map: string; notes: string };
 }
+
+export interface GearLoadout {
+  keyboard: string | null;
+  headset: string | null;
+  chair: string | null;
+}
+
+export interface GhostSample {
+  t: number;
+  x: number;
+  y: number;
+}
+
+export interface CampaignProgress {
+  version: number;
+  unlockedLevels: string[];
+  levelStars: Record<string, number>;
+  levelBestScores: Record<string, number>;
+  totalXp: number;
+  playerLevel: number; // 1..30
+  coins: number;
+  ownedUpgrades: Record<string, number>;
+  ownedCosmetics: string[];
+  equippedGear: GearLoadout;
+  ghostRuns: Record<string, GhostSample[]>;
+}
+
+const DEFAULT_KEYBINDS = { interact: 'E', standup: 'R', assist: 'F', rewind: 'Z', map: 'M', notes: 'N' };
 
 export interface LeaderboardEntry {
   name: string;
@@ -43,6 +73,7 @@ const KEYS = {
   history: 'code-crew-history-v1',
   tutorialDone: 'code-crew-tutorial-done-v1',
   leaderboardPrefix: 'code-crew-lb-v1-',
+  campaign: 'code-crew-campaign-v1',
 } as const;
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -53,6 +84,22 @@ export const DEFAULT_SETTINGS: GameSettings = {
   visionRadius: true,
   reducedMotion: false,
   colorblindPalette: false,
+  uiScale: 1,
+  keybinds: { ...DEFAULT_KEYBINDS },
+};
+
+export const DEFAULT_CAMPAIGN: CampaignProgress = {
+  version: 1,
+  unlockedLevels: ['1-1'],
+  levelStars: {},
+  levelBestScores: {},
+  totalXp: 0,
+  playerLevel: 1,
+  coins: 120,
+  ownedUpgrades: {},
+  ownedCosmetics: [],
+  equippedGear: { keyboard: null, headset: null, chair: null },
+  ghostRuns: {},
 };
 
 function readJson<T>(key: string, fallback: T): T {
@@ -81,6 +128,8 @@ export function loadSettings(): GameSettings {
     visionRadius: typeof saved.visionRadius === 'boolean' ? saved.visionRadius : DEFAULT_SETTINGS.visionRadius,
     reducedMotion: typeof saved.reducedMotion === 'boolean' ? saved.reducedMotion : DEFAULT_SETTINGS.reducedMotion,
     colorblindPalette: typeof saved.colorblindPalette === 'boolean' ? saved.colorblindPalette : DEFAULT_SETTINGS.colorblindPalette,
+    uiScale: typeof saved.uiScale === 'number' && saved.uiScale >= 0.85 && saved.uiScale <= 1.25 ? saved.uiScale : 1,
+    keybinds: saved.keybinds && typeof saved.keybinds === 'object' ? { ...DEFAULT_KEYBINDS, ...saved.keybinds } : { ...DEFAULT_KEYBINDS },
   };
 }
 
@@ -165,4 +214,76 @@ export function isTutorialDone(): boolean {
 export function markTutorialDone(): void {
   try { localStorage.setItem(KEYS.tutorialDone, 'yes'); }
   catch { /* ignore */ }
+}
+
+/** XP curve for Player Level 1..30. */
+export function xpToPlayerLevel(totalXp: number): number {
+  const raw = Math.floor(Math.sqrt(Math.max(0, totalXp) / 80)) + 1;
+  return Math.max(1, Math.min(30, raw));
+}
+
+export function migrateCampaign(raw: unknown): CampaignProgress {
+  const obj = typeof raw === 'object' && raw !== null ? (raw as Partial<CampaignProgress>) : {};
+  const unlocked = Array.isArray(obj.unlockedLevels)
+    ? Array.from(new Set(['1-1', ...obj.unlockedLevels.filter((x): x is string => typeof x === 'string')]))
+    : ['1-1'];
+  const totalXp = typeof obj.totalXp === 'number' && Number.isFinite(obj.totalXp) ? Math.max(0, Math.round(obj.totalXp)) : 0;
+  return {
+    version: 1,
+    unlockedLevels: unlocked,
+    levelStars: obj.levelStars && typeof obj.levelStars === 'object' ? { ...obj.levelStars } : {},
+    levelBestScores: obj.levelBestScores && typeof obj.levelBestScores === 'object' ? { ...obj.levelBestScores } : {},
+    totalXp,
+    playerLevel: xpToPlayerLevel(totalXp),
+    coins: typeof obj.coins === 'number' && Number.isFinite(obj.coins) ? Math.max(0, Math.round(obj.coins)) : DEFAULT_CAMPAIGN.coins,
+    ownedUpgrades: obj.ownedUpgrades && typeof obj.ownedUpgrades === 'object' ? { ...obj.ownedUpgrades } : {},
+    ownedCosmetics: Array.isArray(obj.ownedCosmetics) ? obj.ownedCosmetics.filter((x): x is string => typeof x === 'string') : [],
+    equippedGear: obj.equippedGear && typeof obj.equippedGear === 'object'
+      ? { keyboard: obj.equippedGear.keyboard ?? null, headset: obj.equippedGear.headset ?? null, chair: obj.equippedGear.chair ?? null }
+      : { keyboard: null, headset: null, chair: null },
+    ghostRuns: obj.ghostRuns && typeof obj.ghostRuns === 'object' ? { ...obj.ghostRuns } : {},
+  };
+}
+
+export function loadCampaign(): CampaignProgress {
+  return migrateCampaign(readJson<unknown>(KEYS.campaign, DEFAULT_CAMPAIGN));
+}
+
+export function saveCampaign(data: CampaignProgress): CampaignProgress {
+  const clean = migrateCampaign(data);
+  writeJson(KEYS.campaign, clean);
+  return clean;
+}
+
+export function recordLevelCompletion(opts: {
+  levelId: string;
+  unlockNextId?: string;
+  stars: number;
+  points: number;
+  coinsEarned: number;
+  xpEarned: number;
+  ghost?: GhostSample[];
+}): { progress: CampaignProgress; leveledUp: boolean; unlockedNext: boolean } {
+  const prev = loadCampaign();
+  const prevLvl = prev.playerLevel;
+  const unlockedNext = Boolean(opts.unlockNextId && !prev.unlockedLevels.includes(opts.unlockNextId));
+  if (opts.unlockNextId && !prev.unlockedLevels.includes(opts.unlockNextId)) {
+    prev.unlockedLevels.push(opts.unlockNextId);
+  }
+  prev.levelStars[opts.levelId] = Math.max(prev.levelStars[opts.levelId] ?? 0, opts.stars);
+  if (opts.points > (prev.levelBestScores[opts.levelId] ?? -1)) {
+    prev.levelBestScores[opts.levelId] = opts.points;
+    if (opts.ghost && opts.ghost.length > 0) prev.ghostRuns[opts.levelId] = opts.ghost.slice(0, 120);
+  }
+  prev.coins += Math.max(0, Math.round(opts.coinsEarned));
+  prev.totalXp += Math.max(0, Math.round(opts.xpEarned));
+  prev.playerLevel = xpToPlayerLevel(prev.totalXp);
+  const saved = saveCampaign(prev);
+  return { progress: saved, leveledUp: saved.playerLevel > prevLvl, unlockedNext };
+}
+
+export function resetAllProgress(): CampaignProgress {
+  const fresh = migrateCampaign(DEFAULT_CAMPAIGN);
+  writeJson(KEYS.campaign, fresh);
+  return fresh;
 }

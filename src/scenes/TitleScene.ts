@@ -58,12 +58,13 @@ export class TitleScene extends Phaser.Scene {
     this.tweens.add({ targets: startBtn, alpha: 0.65, duration: 600, yoyo: true, repeat: -1 });
     startBtn.on('pointerdown', () => this.goPlay());
 
-    // Secondary crisp menu strip
+    // Secondary crisp menu strip (Tier 1/2/5 main menu: CAMPAIGN, QUICK, SHOP, SCORES, BADGES, SET)
     const items: Array<{ label: string; x: number; y: number; color: string; action: () => void }> = [
-      { label: 'SCORES', x: 52, y: 140, color: '#a7f070', action: () => this.openLeaderboard() },
-      { label: 'BADGES', x: 124, y: 140, color: '#ffcd5a', action: () => this.openAchievements() },
-      { label: 'HISTORY', x: 198, y: 140, color: '#4db8ff', action: () => this.openHistory() },
-      { label: 'SET', x: 268, y: 140, color: '#e67eb5', action: () => this.openSettings() },
+      { label: 'CAMPAIGN', x: 54, y: 140, color: '#ffcd5a', action: () => { this.leaving = true; wipeSceneTo(this, 'LevelSelectScene'); } },
+      { label: 'SHOP', x: 120, y: 140, color: '#73eff7', action: () => { this.leaving = true; wipeSceneTo(this, 'ShopScene'); } },
+      { label: 'SCORES', x: 174, y: 140, color: '#a7f070', action: () => this.openLeaderboard() },
+      { label: 'BADGES', x: 234, y: 140, color: '#f29f3d', action: () => this.openAchievements() },
+      { label: 'SET', x: 284, y: 140, color: '#e67eb5', action: () => this.openSettings() },
     ];
     items.forEach((it) => {
       const b = this.add.text(it.x, it.y, it.label, {
@@ -141,6 +142,7 @@ export class TitleScene extends Phaser.Scene {
     hdr.append(h, makeButton({ label: 'CLOSE', fontSize: 8, padding: '5px 8px', onClick: () => this.closeModal() }));
 
     const tabs = makeTabs([{ id: 'sprint', label: 'SPRINT (3m)' }, { id: 'full', label: 'FULL (8m)' }], mode, (id) => this.openLeaderboard(id as 'sprint' | 'full'));
+    tabs.append(makeButton({ label: 'HISTORY', fontSize: 8, padding: '6px 9px', onClick: () => this.openHistory() }));
     const rows = loadLeaderboard(mode);
     const list = document.createElement('div');
     list.style.cssText = `display:grid;gap:6px;font-family:${UI_FONT};font-size:9px;`;
