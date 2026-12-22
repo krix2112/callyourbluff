@@ -5,7 +5,7 @@ import { ACHIEVEMENTS, PICKUP_DEFS, RUN_MODIFIERS, SPRINT_QUESTS, type PickupKin
 import { gameState, saveLifetimeBrews } from '../state/gameState';
 import { EventManager } from '../systems/EventManager';
 import { judgeAction, type CrisisEvent } from '../systems/aiClient';
-import { attachCrtHotkey, floatingText, hitStop, shakeCamera, spawnBugSplat, spawnConfetti, spawnSparkles } from '../systems/juice';
+import { attachCrtHotkey, floatingText, hitStop, shakeCamera, spawnBugSplat, spawnConfetti, spawnSparkles, wipeToScene } from '../systems/juice';
 import { createPlaceholderTextures, TEXTURES } from '../systems/placeholderArt';
 import { createSeededRng } from '../systems/rng';
 import { sfx } from '../systems/sfx';
@@ -906,6 +906,7 @@ export class GameScene extends Phaser.Scene {
         shakeCamera(this, 'heavy');
       } else {
         sfx.play('deploy');
+        spawnConfetti(this, station.x, station.y - 6, 18);
         gameState.deploys += 1;
         gameState.addScore(BALANCE.combo.deployBonusScore);
         this.advanceQuest('deploy-1', 1);
@@ -1097,7 +1098,7 @@ export class GameScene extends Phaser.Scene {
       fontFamily: 'Press Start 2P', fontSize: '16px', color: '#ffe28a', backgroundColor: '#111827', padding: { x: 5, y: 4 },
     }).setOrigin(0.5).setDepth(50);
     this.tweens.add({ targets: this.finalBanner, alpha: 0.6, duration: 260, yoyo: true, repeat: 1 });
-    this.time.delayedCall(1100, () => this.scene.start('BossScene', {
+    this.time.delayedCall(900, () => wipeToScene(this, 'BossScene', {
       finalGameState: {
         progress: gameState.progress, energy: gameState.energy, morale: gameState.morale, bugs: gameState.bugs,
         clock: gameState.clock, cutFeatures: [...gameState.cutFeatures], history: [...gameState.history],

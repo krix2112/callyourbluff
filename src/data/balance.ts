@@ -153,5 +153,12 @@ export const BALANCE = {
     genericAnswerImpressionMax: 8,
     impressionLowRankThreshold: 50,
     impressionMidRankThreshold: 75,
+    phase2Impression: 33,
+    phase3Impression: 66,
+    secretProgressThreshold: 95,
+  },
+  panicButton: {
+    cooldownMs: 60_000,
+    moraleCost: -8,
   },
 } as const;
