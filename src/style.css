@@ -1,0 +1,3 @@
+html, body, #app { width: 100%; height: 100%; margin: 0; }
+body { display: grid; place-items: center; overflow: hidden; background: #101522; }
+canvas { image-rendering: pixelated; }
