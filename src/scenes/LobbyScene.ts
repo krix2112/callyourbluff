@@ -67,13 +67,13 @@ export class LobbyScene extends Phaser.Scene {
 
     const app = defaultRunConfig.appearance;
     left.append(
-      cycleRow('CLR', AVATAR_COLORS[app.colorIndex]!.label.slice(0, 6), (d) => { app.colorIndex = (app.colorIndex + d + AVATAR_COLORS.length) % AVATAR_COLORS.length; }),
+      cycleRow('CLR', AVATAR_COLORS[app.colorIndex]!.label, (d) => { app.colorIndex = (app.colorIndex + d + AVATAR_COLORS.length) % AVATAR_COLORS.length; }),
       cycleRow('SKN', `#${app.skinIndex + 1}`, (d) => { app.skinIndex = (app.skinIndex + d + SKIN_TONES.length) % SKIN_TONES.length; }),
-      cycleRow('HAT', HAT_OPTIONS.find((h) => h.id === app.hat)?.label.slice(0, 6) ?? '', (d) => {
+      cycleRow('HAT', HAT_OPTIONS.find((h) => h.id === app.hat)?.label ?? '', (d) => {
         const i = HAT_OPTIONS.findIndex((h) => h.id === app.hat);
         app.hat = HAT_OPTIONS[(i + d + HAT_OPTIONS.length) % HAT_OPTIONS.length]!.id;
       }),
-      cycleRow('ACC', ACCESSORY_OPTIONS.find((a) => a.id === app.accessory)?.label.slice(0, 6) ?? '', (d) => {
+      cycleRow('ACC', ACCESSORY_OPTIONS.find((a) => a.id === app.accessory)?.label ?? '', (d) => {
         const i = ACCESSORY_OPTIONS.findIndex((a) => a.id === app.accessory);
         app.accessory = ACCESSORY_OPTIONS[(i + d + ACCESSORY_OPTIONS.length) % ACCESSORY_OPTIONS.length]!.id;
       }),
@@ -87,7 +87,7 @@ export class LobbyScene extends Phaser.Scene {
     roleLbl.textContent = 'CHOOSE ROLE (+25% MATCHING DESKS)';
     roleLbl.style.cssText = `font-size:9px;color:${c.mint};`;
     const roleGrid = document.createElement('div');
-    roleGrid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;';
+    roleGrid.style.cssText = 'display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;';
     CREW_ROLES.forEach((role) => {
       const sel = defaultRunConfig.role === role.id;
       const btn = makeButton({

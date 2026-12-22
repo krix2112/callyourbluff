@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { makeWorldLabel } from '../config/render';
 import { HALL_TILE } from '../content/hallMap';
 import { ensureAvatarTextures } from '../systems/art';
 import type { BotSnapshot } from '../systems/CrewAI';
@@ -25,13 +26,9 @@ export class CrewmateEntity {
     const y = bot.tileY * HALL_TILE + 8;
     this.shadow = scene.add.ellipse(x, y + 7, 13, 5, 0x0f1019, 0.45).setDepth(13);
     this.sprite = scene.add.sprite(x, y, `${this.prefix}-down-0`).setDepth(14);
-    this.nameTag = scene.add.text(x, y - 11, bot.profile.name, {
-      fontFamily: 'Press Start 2P', fontSize: '8px', color: '#f4f5f0', backgroundColor: '#1a1c2c', padding: { x: 1, y: 1 },
-    }).setOrigin(0.5, 1).setDepth(23);
+    this.nameTag = makeWorldLabel(scene, x, y - 10, bot.profile.name, '#f4f5f0', '#1a1c2c', 23);
     this.ring = scene.add.graphics().setDepth(22);
-    this.bubble = scene.add.text(x, y - 22, '', {
-      fontFamily: 'Press Start 2P', fontSize: '8px', color: '#0f1019', backgroundColor: '#ffcd5a', padding: { x: 2, y: 1 },
-    }).setOrigin(0.5, 1).setDepth(25).setVisible(false);
+    this.bubble = makeWorldLabel(scene, x, y - 18, '', '#0f1019', '#ffcd5a', 25).setVisible(false);
   }
 
   sync(dtMs: number): void {

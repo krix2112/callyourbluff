@@ -33,42 +33,44 @@ export class TitleScene extends Phaser.Scene {
     for (let x = 0; x < 320; x += 16) bg.lineStyle(1, 0x364059, 0.55).lineBetween(x, 108, x, 180);
     for (let y = 108; y < 180; y += 16) bg.lineStyle(1, 0x364059, 0.55).lineBetween(0, y, 320, y);
 
-    // 4 original dev silhouettes across the stage
+    // 4 original dev silhouettes positioned clearly below PLAY button
     const previews = [
-      { x: 52, c: 0, h: 'headphones' as const, a: 'glasses' as const },
-      { x: 108, c: 1, h: 'cap' as const, a: 'badge' as const },
-      { x: 212, c: 3, h: 'beanie' as const, a: 'scarf' as const },
-      { x: 268, c: 5, h: 'visor' as const, a: 'mug' as const },
+      { x: 42, c: 0, h: 'headphones' as const, a: 'glasses' as const },
+      { x: 96, c: 1, h: 'cap' as const, a: 'badge' as const },
+      { x: 224, c: 3, h: 'beanie' as const, a: 'scarf' as const },
+      { x: 278, c: 5, h: 'visor' as const, a: 'mug' as const },
     ];
     previews.forEach((p, idx) => {
       const prefix = `cc-title-${idx}`;
       ensureAvatarTextures(this, prefix, { colorIndex: p.c, skinIndex: idx % 3, hat: p.h, accessory: p.a }, cb);
-      const sp = this.add.sprite(p.x, 100, `${prefix}-down-0`).setScale(2).setDepth(3);
-      this.tweens.add({ targets: sp, y: 97, duration: 580 + idx * 90, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      const sp = this.add.sprite(p.x, 102, `${prefix}-down-0`).setScale(2).setDepth(3);
+      this.tweens.add({ targets: sp, y: 99, duration: 580 + idx * 90, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     });
 
     // Crisp title logo
-    this.add.text(162, 26, 'CODE CREW', { fontFamily: 'Press Start 2P', fontSize: '16px', color: '#0f1019' }).setOrigin(0.5).setDepth(4);
-    this.add.text(160, 24, 'CODE CREW', { fontFamily: 'Press Start 2P', fontSize: '16px', color: '#ffcd5a' }).setOrigin(0.5).setDepth(5);
-    this.add.text(160, 44, 'Build fast. Spot the slacker. Face the Judges.', { fontFamily: 'Press Start 2P', fontSize: '8px', color: '#73eff7' }).setOrigin(0.5).setDepth(5);
+    this.add.text(161, 25, 'CODE CREW', { fontFamily: 'Press Start 2P', fontSize: '16px', color: '#0f1019' }).setOrigin(0.5).setDepth(4);
+    this.add.text(160, 23, 'CODE CREW', { fontFamily: 'Press Start 2P', fontSize: '16px', color: '#ffcd5a' }).setOrigin(0.5).setDepth(5);
+    this.add.text(160, 42, 'Build fast. Spot the slacker. Face the Judges.', { fontFamily: 'Press Start 2P', fontSize: '8px', color: '#73eff7' }).setOrigin(0.5).setScale(0.75).setDepth(5);
 
-    const startBtn = this.add.text(160, 72, 'PLAY [SPACE]', {
+    const startBtn = this.add.text(160, 68, 'PLAY [SPACE]', {
       fontFamily: 'Press Start 2P', fontSize: '8px', color: '#0f1019', backgroundColor: '#ffcd5a', padding: { x: 8, y: 5 },
     }).setOrigin(0.5).setDepth(6).setInteractive({ useHandCursor: true });
     this.tweens.add({ targets: startBtn, alpha: 0.65, duration: 600, yoyo: true, repeat: -1 });
     startBtn.on('pointerdown', () => this.goPlay());
 
-    // Secondary crisp menu strip
+    // Main Menu strip (CAMPAIGN, ENDLESS, SHOP, SCORES, BADGES, SET) scaled cleanly to prevent any overlap
     const items: Array<{ label: string; x: number; y: number; color: string; action: () => void }> = [
-      { label: 'SCORES', x: 52, y: 140, color: '#a7f070', action: () => this.openLeaderboard() },
-      { label: 'BADGES', x: 124, y: 140, color: '#ffcd5a', action: () => this.openAchievements() },
-      { label: 'HISTORY', x: 198, y: 140, color: '#4db8ff', action: () => this.openHistory() },
-      { label: 'SET', x: 268, y: 140, color: '#e67eb5', action: () => this.openSettings() },
+      { label: 'CAMPAIGN', x: 38, y: 140, color: '#ffcd5a', action: () => { this.leaving = true; wipeSceneTo(this, 'LevelSelectScene'); } },
+      { label: 'ENDLESS', x: 96, y: 140, color: '#e67eb5', action: () => { this.leaving = true; wipeSceneTo(this, 'LevelSelectScene'); } },
+      { label: 'SHOP', x: 148, y: 140, color: '#73eff7', action: () => { this.leaving = true; wipeSceneTo(this, 'ShopScene'); } },
+      { label: 'SCORES', x: 196, y: 140, color: '#a7f070', action: () => this.openLeaderboard() },
+      { label: 'BADGES', x: 248, y: 140, color: '#f29f3d', action: () => this.openAchievements() },
+      { label: 'SET', x: 294, y: 140, color: '#94b0c2', action: () => this.openSettings() },
     ];
     items.forEach((it) => {
       const b = this.add.text(it.x, it.y, it.label, {
-        fontFamily: 'Press Start 2P', fontSize: '8px', color: it.color, backgroundColor: '#1a1c2c', padding: { x: 5, y: 3 },
-      }).setOrigin(0.5).setDepth(6).setInteractive({ useHandCursor: true });
+        fontFamily: 'Press Start 2P', fontSize: '8px', color: it.color, backgroundColor: '#1a1c2c', padding: { x: 4, y: 3 },
+      }).setOrigin(0.5).setScale(0.75).setDepth(6).setInteractive({ useHandCursor: true });
       b.on('pointerdown', () => { audio.unlock(); audio.play('click'); it.action(); });
     });
 
@@ -141,6 +143,7 @@ export class TitleScene extends Phaser.Scene {
     hdr.append(h, makeButton({ label: 'CLOSE', fontSize: 8, padding: '5px 8px', onClick: () => this.closeModal() }));
 
     const tabs = makeTabs([{ id: 'sprint', label: 'SPRINT (3m)' }, { id: 'full', label: 'FULL (8m)' }], mode, (id) => this.openLeaderboard(id as 'sprint' | 'full'));
+    tabs.append(makeButton({ label: 'HISTORY', fontSize: 8, padding: '6px 9px', onClick: () => this.openHistory() }));
     const rows = loadLeaderboard(mode);
     const list = document.createElement('div');
     list.style.cssText = `display:grid;gap:6px;font-family:${UI_FONT};font-size:9px;`;

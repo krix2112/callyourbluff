@@ -38,7 +38,8 @@ function attachPixelRounder(scene: Phaser.Scene): void {
         positioned.y = Math.round(positioned.y);
       }
       if (child instanceof Phaser.GameObjects.Text && !resolvedTexts.has(child)) {
-        child.setResolution(PX);
+        const res = child.scaleX < 1 ? PX * 2 : PX;
+        child.setResolution(res);
         resolvedTexts.add(child);
       }
     }
@@ -47,6 +48,27 @@ function attachPixelRounder(scene: Phaser.Scene): void {
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
     scene.events.off(Phaser.Scenes.Events.POST_UPDATE, roundPixelObjects);
   });
+}
+
+/** Crisp compact world-space label (half-scale at 2x resolution keeps Press Start 2P razor-sharp and proportional). */
+export function makeWorldLabel(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  text: string,
+  color = '#f4f5f0',
+  backgroundColor = '#0f1019',
+  depth = 22,
+): Phaser.GameObjects.Text {
+  const t = scene.add.text(Math.round(x), Math.round(y), text, {
+    fontFamily: 'Press Start 2P',
+    fontSize: '8px',
+    color,
+    backgroundColor,
+    padding: { x: 2, y: 1 },
+  }).setOrigin(0.5, 1).setScale(0.5).setResolution(PX * 2).setDepth(depth);
+  resolvedTexts.add(t);
+  return t;
 }
 
 export function isClassicMode(): boolean {

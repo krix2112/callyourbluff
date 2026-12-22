@@ -76,6 +76,34 @@ export class SettingsModal {
       makeToggle('COLORBLIND PALETTE', () => audio.getSettings().colorblindPalette, (v) => audio.updateSettings({ colorblindPalette: v })),
     );
 
+    // UI text scale accessibility toggle
+    const scaleRow = document.createElement('div');
+    scaleRow.style.cssText = `display:flex;justify-content:space-between;align-items:center;gap:10px;font-family:${UI_FONT};font-size:9px;color:${c.paper};`;
+    const sLbl = document.createElement('span');
+    sLbl.textContent = 'UI TEXT SCALE';
+    const sBtns = document.createElement('div');
+    sBtns.style.cssText = 'display:flex;gap:4px;';
+    [0.9, 1, 1.15].forEach((sc) => {
+      sBtns.append(makeButton({
+        label: `${Math.round(sc * 100)}%`, fontSize: 8, padding: '4px 6px',
+        bg: Math.abs(audio.getSettings().uiScale - sc) < 0.02 ? c.navy : c.charcoal,
+        onClick: () => {
+          audio.updateSettings({ uiScale: sc });
+          const app = document.querySelector<HTMLElement>('#app');
+          if (app) app.style.fontSize = `${Math.round(16 * sc)}px`;
+          this.onChange?.();
+        },
+      }));
+    });
+    scaleRow.append(sLbl, sBtns);
+    list.append(scaleRow);
+
+    const kbHint = document.createElement('div');
+    const kb = audio.getSettings().keybinds;
+    kbHint.textContent = `KEYS: USE=${kb.interact}  STANDUP=${kb.standup}  ASSIST=${kb.assist}  REWIND=${kb.rewind}  MAP=${kb.map}  NOTES=${kb.notes}  LAB=X`;
+    kbHint.style.cssText = `font-family:${UI_FONT};font-size:8px;color:${c.silver};line-height:1.5;margin-top:6px;`;
+    list.append(kbHint);
+
     panel.append(header, list);
     this.overlay.append(panel);
 

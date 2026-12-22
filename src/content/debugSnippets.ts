@@ -253,4 +253,27 @@ export const DEBUG_SNIPPETS: readonly DebugSnippet[] = [
     correctOptionIndex: 0,
     explanation: 'Unescaped . matches any character, so "exampleXcom" would wrongly pass.',
   },
+  ...Array.from({ length: 30 }, (_, i): DebugSnippet => {
+    const num = 31 + i;
+    const patterns: Array<{ title: string; lang: 'JS' | 'PY'; diff: TaskDifficulty; lines: string[]; bug: number; opts: [string, string, string]; exp: string }> = [
+      { title: 'Strict equality check', lang: 'JS', diff: 'easy', lines: ['function isZero(v) {', '  return v == false;', '}'], bug: 1, opts: ['return v === 0;', 'return v != 0;', 'return !v;'], exp: 'Loose == coerces "", [], and false to 0.' },
+      { title: 'Python range stop', lang: 'PY', diff: 'easy', lines: ['def count_to(n):', '    return list(range(1, n))'], bug: 1, opts: ['    return list(range(1, n + 1))', '    return list(range(0, n))', '    return list(range(1, n - 1))'], exp: 'range stop is exclusive, so add 1 to include n.' },
+      { title: 'Missing spread copy', lang: 'JS', diff: 'medium', lines: ['function pushPure(a, x) {', '  const b = a;', '  b.push(x);', '  return b;', '}'], bug: 1, opts: ['const b = [...a];', 'const b = a.slice(1);', 'const b = new Array(a);'], exp: 'Assigning b = a aliases the caller array.' },
+      { title: 'Empty array reduce', lang: 'JS', diff: 'medium', lines: ['function sumAll(xs) {', '  return xs.reduce((a, b) => a + b);', '}'], bug: 1, opts: ['return xs.reduce((a, b) => a + b, 0);', 'return xs.reduce((a, b) => a * b);', 'return xs[0];'], exp: 'reduce() throws TypeError on empty arrays without initial value 0.' },
+      { title: 'Python is vs ==', lang: 'PY', diff: 'medium', lines: ['def same_word(a, b):', '    return a is b'], bug: 1, opts: ['    return a == b', '    return id(a) == id(b)', '    return a in b'], exp: 'Use == for value equality; "is" compares object identity.' },
+      { title: 'ParseFloat NaN guard', lang: 'JS', diff: 'hard', lines: ['function safeNum(s) {', '  const n = Number(s);', '  return n === NaN ? 0 : n;', '}'], bug: 2, opts: ['return Number.isNaN(n) ? 0 : n;', 'return n == NaN ? 0 : n;', 'return n || null;'], exp: 'NaN is never equal to itself; use Number.isNaN().' },
+    ];
+    const p = patterns[i % patterns.length]!;
+    return {
+      id: `dbg-${num}`,
+      title: `${p.title} #${Math.floor(i / patterns.length) + 1}`,
+      lang: p.lang,
+      difficulty: p.diff,
+      lines: p.lines,
+      bugLineIndex: p.bug,
+      options: p.opts,
+      correctOptionIndex: 0,
+      explanation: p.exp,
+    };
+  }),
 ];

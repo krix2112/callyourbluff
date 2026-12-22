@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { makeWorldLabel } from '../config/render';
 import { ensureAvatarTextures, type AvatarAppearance, type Facing } from '../systems/art';
 
 export class PlayerEntity {
@@ -14,9 +15,7 @@ export class PlayerEntity {
     ensureAvatarTextures(scene, this.prefix, look, colorblind);
     this.shadow = scene.add.ellipse(x, y + 7, 13, 5, 0x0f1019, 0.5).setDepth(14);
     this.sprite = scene.add.sprite(x, y, `${this.prefix}-down-0`).setDepth(15);
-    this.nameTag = scene.add.text(x, y - 11, name.slice(0, 10), {
-      fontFamily: 'Press Start 2P', fontSize: '8px', color: '#a7f070', backgroundColor: '#0f1019', padding: { x: 1, y: 1 },
-    }).setOrigin(0.5, 1).setDepth(24);
+    this.nameTag = makeWorldLabel(scene, x, y - 10, name.slice(0, 10), '#a7f070', '#0f1019', 24);
   }
 
   get x(): number { return this.sprite.x; }
