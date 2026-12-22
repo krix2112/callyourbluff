@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 
-type SoundName = 'menu' | 'confirm' | 'action' | 'bug' | 'deploy' | 'deployFail' | 'crisisAlert' | 'crash' | 'bossHit' | 'win' | 'lose';
+type SoundName =
+  | 'menu' | 'confirm' | 'action' | 'bug' | 'deploy' | 'deployFail' | 'crisisAlert' | 'crash'
+  | 'bossHit' | 'win' | 'lose' | 'perfect' | 'miss' | 'tick' | 'click';
 
 class ProceduralSfx {
   private context?: AudioContext;
@@ -46,6 +48,10 @@ class ProceduralSfx {
       bossHit: [{ frequency: 180, duration: 0.12, type: 'square', gain: 0.05 }],
       win: [{ frequency: 523, duration: 0.13 }, { frequency: 659, duration: 0.13, offset: 0.1 }, { frequency: 784, duration: 0.13, offset: 0.2 }, { frequency: 1047, duration: 0.3, offset: 0.3 }],
       lose: [{ frequency: 392, duration: 0.16 }, { frequency: 330, duration: 0.16, offset: 0.15 }, { frequency: 220, duration: 0.3, offset: 0.3, type: 'sawtooth' }],
+      perfect: [{ frequency: 659, duration: 0.08 }, { frequency: 880, duration: 0.08, offset: 0.06 }, { frequency: 1175, duration: 0.14, offset: 0.12 }],
+      miss: [{ frequency: 210, duration: 0.1, type: 'sawtooth' }, { frequency: 155, duration: 0.15, offset: 0.09, type: 'sawtooth' }],
+      tick: [{ frequency: 880, duration: 0.025, gain: 0.015 }],
+      click: [{ frequency: 520, duration: 0.03, gain: 0.018 }],
     };
     void this.context.resume();
     const now = this.context.currentTime;

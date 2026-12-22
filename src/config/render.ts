@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 
-/** One design pixel is rendered as a crisp 3Ã—3 block on the logical canvas. */
+/** One design pixel is rendered as a crisp 3x3 block on the logical canvas. */
 export const PX = 3;
 export const DESIGN_WIDTH = 320;
 export const DESIGN_HEIGHT = 180;
@@ -11,7 +11,7 @@ export const FONT_LARGE = 16;
 
 const resolvedTexts = new WeakSet<Phaser.GameObjects.Text>();
 
-/** Keep existing art on the 320Ã—180 design grid while drawing at 960Ã—540. */
+/** Keep existing art on the 320x180 design grid while drawing at 960x540. */
 export function configurePixelScene(scene: Phaser.Scene): void {
   const camera = scene.cameras.main;
   camera.setZoom(PX);

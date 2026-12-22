@@ -47,7 +47,33 @@ export interface RecapCopy {
   source: ApiSource;
 }
 
-const REQUEST_TIMEOUT_MS = 6000;
+const REQUEST_TIMEOUT_MS = BALANCE.ai.requestTimeoutMs;
+const responseCache = new Map<string, { payload: Record<string, unknown>; source: ApiSource }>();
+let lastRequestAt = 0;
+let backoffUntil = 0;
+let queueChain: Promise<void> = Promise.resolve();
+
+function cacheKey(body: Record<string, unknown>): string {
+  const mode = String(body.mode ?? 'unknown');
+  const action = body.action ? JSON.stringify(body.action) : '';
+  const historyLen = Array.isArray(body.history) ? body.history.length : 0;
+  const state = isRecord(body.state) ? `${Math.round(Number(body.state.progress ?? 0) / 10)}:${Math.round(Number(body.state.bugs ?? 0))}` : '';
+  if (mode === 'event') return `${mode}:h${historyLen}:${state}`;
+  if (mode === 'boss_question') return `${mode}:h${historyLen}:${state}`;
+  return `${mode}:${historyLen}:${state}:${action.slice(0, 80)}`;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+export function getAiBackoffRemainingMs(): number {
+  return Math.max(0, backoffUntil - Date.now());
+}
+
+export function resetAiQueueForNewRun(): void {
+  responseCache.clear();
+}
 type FallbackEvent = { id: string; title: string; text: string; choices: Array<{ text: string; deltas: Omit<ActionResult, 'story' | 'source'> }> };
 const fallbackPool = fallbackEvents as FallbackEvent[];
 const BOSS_QUESTIONS = [
@@ -209,22 +235,67 @@ export async function judgeAction(
 }
 
 async function post(body: unknown): Promise<{ payload: Record<string, unknown>; source: ApiSource }> {
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-  try {
-    const response = await fetch('/api/judge', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-    if (!response.ok) throw new Error(`Judge endpoint returned ${response.status}`);
-    const payload = await response.json() as Record<string, unknown>;
-    const source: ApiSource = payload.source === 'ai' || payload.source === 'mock' ? payload.source : 'error';
-    return { payload, source };
-  } finally {
-    window.clearTimeout(timer);
+  const record = isRecord(body) ? body : {};
+  const key = cacheKey(record);
+  const cached = responseCache.get(key);
+  if (cached && cached.source !== 'error') {
+    return cached;
   }
+
+  // Respect global 429/timeout backoff immediately with local fallback.
+  if (Date.now() < backoffUntil) {
+    throw new Error('AI client in backoff window');
+  }
+
+  // Serialize requests into one queue spaced >= minIntervalMs (6s = max 10 req/min).
+  const runRequest = async (): Promise<{ payload: Record<string, unknown>; source: ApiSource }> => {
+    const cachedAgain = responseCache.get(key);
+    if (cachedAgain && cachedAgain.source !== 'error') return cachedAgain;
+    if (Date.now() < backoffUntil) throw new Error('AI client in backoff window');
+
+    const waitMs = Math.max(0, lastRequestAt + BALANCE.ai.minIntervalMs - Date.now());
+    if (waitMs > 0) await sleep(waitMs);
+    if (Date.now() < backoffUntil) throw new Error('AI client in backoff window');
+
+    lastRequestAt = Date.now();
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const response = await fetch('/api/judge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+      if (response.status === 429) {
+        backoffUntil = Date.now() + BALANCE.ai.backoffOnLimitMs;
+        throw new Error('Judge endpoint rate limited (429)');
+      }
+      if (!response.ok) throw new Error(`Judge endpoint returned ${response.status}`);
+      const payload = await response.json() as Record<string, unknown>;
+      const source: ApiSource = payload.source === 'ai' || payload.source === 'mock' ? payload.source : 'error';
+      const entry = { payload, source };
+      if (source !== 'error') {
+        if (responseCache.size >= BALANCE.ai.maxCacheEntries) {
+          const oldest = responseCache.keys().next().value;
+          if (oldest !== undefined) responseCache.delete(oldest);
+        }
+        responseCache.set(key, entry);
+      }
+      return entry;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        backoffUntil = Date.now() + BALANCE.ai.backoffOnLimitMs;
+      }
+      throw error;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  };
+
+  const resultPromise = queueChain.then(runRequest, runRequest);
+  queueChain = resultPromise.then(() => undefined, () => undefined);
+  return resultPromise;
 }
 
 function validateEvent(value: unknown): Omit<CrisisEvent, 'id' | 'source'> | undefined {

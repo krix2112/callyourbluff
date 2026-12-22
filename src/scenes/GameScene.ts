@@ -7,9 +7,9 @@ import { judgeAction, type CrisisEvent } from '../systems/aiClient';
 import { createPlaceholderTextures, TEXTURES } from '../systems/placeholderArt';
 import { EventPopup } from '../ui/EventPopup';
 import { Hud } from '../ui/Hud';
+import { MinigameOverlay, type MinigameOutcome, type StationId } from '../ui/MinigameOverlay';
 import { sfx } from '../systems/sfx';
 
-type StationId = 'desk' | 'coffee' | 'teammate' | 'whiteboard' | 'terminal';
 interface Station {
   id: StationId;
   label: string;
@@ -46,11 +46,8 @@ export class GameScene extends Phaser.Scene {
   private hud!: Hud;
   private stations: Station[] = [];
   private activeStation?: Station;
-  private actionBar?: Phaser.GameObjects.Rectangle;
-  private actionFill?: Phaser.GameObjects.Rectangle;
   private statusText?: Phaser.GameObjects.Text;
   private speechText?: Phaser.GameObjects.Text;
-  private busyUntil = 0;
   private coffeeReadyAt = 0;
   private elapsedMs = 0;
   private eventElapsedMs = 0;
@@ -58,6 +55,7 @@ export class GameScene extends Phaser.Scene {
   private collapsed = false;
   private readonly eventManager = new EventManager();
   private eventPopup?: EventPopup;
+  private minigame?: MinigameOverlay;
   private eventLoading = false;
   private eventPrefetchStarted = false;
   private tabPaused = false;
@@ -114,6 +112,8 @@ export class GameScene extends Phaser.Scene {
       this.eventManager.reset();
       this.eventPopup?.destroy();
       this.eventPopup = undefined;
+      this.minigame?.destroy();
+      this.minigame = undefined;
     });
   }
 
@@ -121,11 +121,11 @@ export class GameScene extends Phaser.Scene {
     if (!this.scene.isActive()) return;
     if (this.tabPaused) return;
     if (this.ignoreNextDelta) { this.ignoreNextDelta = false; delta = 0; }
-    if (!this.eventPopup && !this.eventLoading) this.updateClock(delta);
+    if (!this.eventPopup && !this.eventLoading && !this.minigame) this.updateClock(delta);
     if (this.elapsedMs >= BALANCE.roundDurationMs) { this.jumpToBoss(); return; }
     this.updateFinalWarning();
 
-    if (this.eventPopup || this.eventLoading) { this.hud.update(); return; }
+    if (this.eventPopup || this.eventLoading || this.minigame) { this.hud.update(); return; }
 
     if (this.collapsed) {
       if (this.time.now >= this.collapsingUntil) {
@@ -134,12 +134,6 @@ export class GameScene extends Phaser.Scene {
         this.statusText?.destroy();
         this.statusText = undefined;
       }
-      this.hud.update();
-      return;
-    }
-    if (this.time.now < this.busyUntil) {
-      this.updateEventSchedule(delta, false);
-      this.updateActionProgress();
       this.hud.update();
       return;
     }
@@ -175,7 +169,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private triggerEvent(): void {
-    if (this.eventPopup || this.eventLoading || this.collapsed || BALANCE.roundDurationMs - this.elapsedMs <= 20_000) return;
+    if (this.eventPopup || this.eventLoading || this.minigame || this.collapsed || BALANCE.roundDurationMs - this.elapsedMs <= 20_000) return;
     this.eventElapsedMs = 0;
     this.eventPrefetchStarted = false;
     this.openNextEvent();
@@ -360,78 +354,63 @@ export class GameScene extends Phaser.Scene {
   }
 
   private startAction(station: Station): void {
+    if (this.minigame || this.eventPopup || this.eventLoading) return;
     if (station.id === 'coffee' && this.time.now < this.coffeeReadyAt) return;
     if (station.id === 'whiteboard' && gameState.cutFeatures.length >= BALANCE.whiteboard.maxCuts) return;
-    this.busyUntil = this.time.now + BALANCE.actionDurationMs;
-    this.actionBar?.destroy();
-    this.actionFill?.destroy();
-    this.actionBar = this.add.rectangle(station.x, station.object.getBounds().top - 4, 28, 4, 0x202938).setDepth(9);
-    this.actionFill = this.add.rectangle(station.x - 13, station.object.getBounds().top - 4, 0, 2, 0x78e0ae).setOrigin(0, 0.5).setDepth(10);
-    if (station.id === 'coffee') this.coffeeReadyAt = this.time.now + BALANCE.coffeeCooldownMs;
-    this.time.delayedCall(BALANCE.actionDurationMs, () => {
-      this.actionBar?.destroy(); this.actionFill?.destroy();
-      this.actionBar = undefined; this.actionFill = undefined;
-      if (this.scene.isActive()) this.applyStationEffect(station);
+    if (this.input.keyboard) {
+      this.input.keyboard.resetKeys();
+      this.input.keyboard.enabled = false;
+    }
+    this.minigame = new MinigameOverlay(station.id, {
+      energy: gameState.energy,
+      bugs: gameState.bugs,
+      cutFeatures: [...gameState.cutFeatures],
+      onComplete: (outcome) => {
+        this.minigame = undefined;
+        if (this.input.keyboard) {
+          this.input.keyboard.enabled = true;
+          this.input.keyboard.resetKeys();
+        }
+        if (this.scene.isActive()) this.applyMinigameOutcome(station, outcome);
+      },
     });
   }
 
-  private updateActionProgress(): void {
-    const progress = 1 - Math.max(0, this.busyUntil - this.time.now) / BALANCE.actionDurationMs;
-    this.actionFill?.setSize(26 * Phaser.Math.Clamp(progress, 0, 1), 2);
-  }
-
-  private applyStationEffect(station: Station): void {
+  private applyMinigameOutcome(station: Station, outcome: MinigameOutcome): void {
     const before = { progress: gameState.progress, energy: gameState.energy, morale: gameState.morale, bugs: gameState.bugs };
-    switch (station.id) {
-      case 'desk': {
-        const b = BALANCE.desk;
-        const chance = gameState.energy < b.lowEnergyThreshold ? b.lowEnergyBugChance : b.bugChance;
-        const bugs = Math.random() < chance ? (gameState.energy < b.lowEnergyThreshold ? b.lowEnergyBugCount : 1) : 0;
-        gameState.applyDelta({ progress: b.progress, energy: b.energy, bugs });
-        break;
-      }
-      case 'coffee': {
-        const b = BALANCE.coffee;
-        const jitters = Math.random() < b.jittersChance;
-        gameState.applyDelta({ energy: b.energy, morale: jitters ? b.jittersMorale : 0, bugs: jitters ? b.jittersBugs : 0 });
-        if (jitters) this.showStatus('JITTERS!');
-        break;
-      }
-      case 'teammate': {
-        gameState.applyDelta(BALANCE.teammate);
-        const line = TEAMMATE_LINES[Math.floor(Math.random() * TEAMMATE_LINES.length)]!;
-        this.speechText?.destroy();
-        this.speechText = this.add.text(station.x, station.object.getBounds().top - 20, line, {
-          fontFamily: 'Press Start 2P', fontSize: '8px', color: '#ffffff', backgroundColor: '#28374b', padding: { x: 3, y: 2 },
-          wordWrap: { width: 112 },
-        }).setOrigin(0.5, 1).setDepth(12);
-        this.time.delayedCall(2600, () => { this.speechText?.destroy(); this.speechText = undefined; });
-        break;
-      }
-      case 'whiteboard': {
-        const feature = BALANCE.whiteboard.features[gameState.cutFeatures.length];
-        if (feature) {
-          gameState.cutFeatures.push(feature);
-          station.object.setTexture(TEXTURES.whiteboardStates[gameState.cutFeatures.length]);
-          gameState.applyDelta({ progress: BALANCE.whiteboard.progress, morale: BALANCE.whiteboard.morale });
-          this.showStatus(`CUT: ${feature.toUpperCase()}`);
-        }
-        break;
-      }
-      case 'terminal':
-        if (gameState.bugs <= BALANCE.terminal.maxBugs) {
-          gameState.applyDelta({ progress: BALANCE.terminal.progress });
-          this.showStatus('DEPLOY OK');
-          sfx.play('deploy');
-        } else {
-          gameState.applyDelta({ energy: BALANCE.terminal.failureEnergy, bugs: BALANCE.terminal.failureBugs });
-          this.showStatus('DEPLOY FAILED');
-          sfx.play('crash');
-          this.cameras.main.shake(160, 0.006);
-        }
-        break;
+    if (station.id === 'coffee') this.coffeeReadyAt = this.time.now + BALANCE.coffeeCooldownMs;
+    if (station.id === 'whiteboard' && outcome.cutFeature && !gameState.cutFeatures.includes(outcome.cutFeature)) {
+      gameState.cutFeatures.push(outcome.cutFeature);
+      const texIndex = Math.min(TEXTURES.whiteboardStates.length - 1, gameState.cutFeatures.length);
+      station.object.setTexture(TEXTURES.whiteboardStates[texIndex]!);
     }
-    sfx.play('action');
+    gameState.applyDelta({
+      progress: outcome.progress,
+      energy: outcome.energy,
+      morale: outcome.morale,
+      bugs: outcome.bugs,
+    });
+    if (station.id === 'teammate') {
+      const line = outcome.grade === 'perfect'
+        ? outcome.message
+        : `${outcome.message} (${TEAMMATE_LINES[Math.floor(Math.random() * TEAMMATE_LINES.length)]!})`;
+      this.speechText?.destroy();
+      this.speechText = this.add.text(station.x, station.object.getBounds().top - 20, line, {
+        fontFamily: 'Press Start 2P', fontSize: '8px', color: '#ffffff', backgroundColor: '#28374b', padding: { x: 3, y: 2 },
+        wordWrap: { width: 140 },
+      }).setOrigin(0.5, 1).setDepth(12);
+      this.time.delayedCall(2600, () => { this.speechText?.destroy(); this.speechText = undefined; });
+    } else {
+      this.showStatus(outcome.message);
+    }
+    if (station.id === 'terminal') {
+      if (outcome.grade === 'miss') {
+        sfx.play('crash');
+        this.cameras.main.shake(160, 0.006);
+      } else {
+        sfx.play('deploy');
+      }
+    }
     if (gameState.bugs > before.bugs) {
       sfx.play('bug');
       this.cameras.main.shake(90, 0.003);
