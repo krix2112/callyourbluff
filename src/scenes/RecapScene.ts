@@ -1,216 +1,222 @@
 import Phaser from 'phaser';
-import { configurePixelScene } from '../config/render';
-import { DEBUG } from '../data/balance';
-import { gameState, type HistoryEntry } from '../state/gameState';
-import { generateRecap, type ApiSource, type RecapCopy } from '../systems/aiClient';
-import { attachCrtHotkey } from '../systems/juice';
-import { sfx } from '../systems/sfx';
-import { saveHighScore, saveUnlockedAchievement } from '../systems/storage';
-import { downloadShareCard } from '../ui/ShareCard';
+import { configurePixelScene, isDebugMode } from '../config/render';
+import { fetchCrewRecap } from '../systems/aiClient';
+import { audio } from '../systems/audio';
+import { wipeSceneTo } from '../systems/fx';
+import { getTodaySeed } from '../systems/rng';
+import { createRun, defaultRunConfig, finalizeRunScore, getActiveRun } from '../systems/runState';
+import { appendRunHistory, saveLeaderboardEntry, unlockAchievement } from '../systems/save';
+import { makeButton, makePanel, openOverlay, pal, UI_FONT } from '../ui/kit/uiKit';
 
-interface RecapState {
-  playerName: string; progress: number; energy: number; morale: number; bugs: number; clock: number;
-  cutFeatures: string[]; history: HistoryEntry[];
-  score?: number; maxCombo?: number; modifierName?: string; dailySeed?: string | null;
+function downloadCrewSharePng(opts: {
+  name: string; mode: string; problem: string; points: number; stars: number; rank: string; headline: string; secret: boolean;
+}): boolean {
+  try {
+    const cv = document.createElement('canvas');
+    cv.width = 960; cv.height = 540;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return false;
+    ctx.fillStyle = opts.secret ? '#241a0d' : '#1a1c2c';
+    ctx.fillRect(0, 0, 960, 540);
+    ctx.strokeStyle = opts.secret ? '#ffcd5a' : '#73eff7';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(32, 32, 896, 476);
+    ctx.fillStyle = '#ffcd5a';
+    ctx.font = '26px "Press Start 2P", monospace';
+    ctx.fillText('CODE CREW', 72, 108);
+    ctx.fillStyle = '#73eff7';
+    ctx.font = '14px "Press Start 2P", monospace';
+    ctx.fillText(`${opts.mode.toUpperCase()} MODE`, 680, 104);
+    ctx.fillStyle = '#f4f5f0';
+    ctx.font = '24px "Press Start 2P", monospace';
+    ctx.fillText(`${opts.name.toUpperCase()}  —  ${opts.rank}`, 72, 180);
+    ctx.fillStyle = '#a7f070';
+    ctx.font = '20px "Press Start 2P", monospace';
+    ctx.fillText(`${opts.points} PTS  ${'★'.repeat(opts.stars)}${'☆'.repeat(3 - opts.stars)}`, 72, 232);
+    ctx.fillStyle = '#94b0c2';
+    ctx.font = '14px "Press Start 2P", monospace';
+    ctx.fillText(`PROBLEM: ${opts.problem.toUpperCase().slice(0, 32)}`, 72, 290);
+    ctx.fillStyle = '#262d42';
+    ctx.fillRect(72, 330, 816, 100);
+    ctx.strokeStyle = '#566c86';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(72, 330, 816, 100);
+    ctx.fillStyle = '#ffcd5a';
+    ctx.font = '14px "Press Start 2P", monospace';
+    ctx.fillText(opts.headline.toUpperCase().slice(0, 40), 96, 386);
+    ctx.fillStyle = '#566c86';
+    ctx.font = '11px "Press Start 2P", monospace';
+    ctx.fillText('LARPATHON 2026 | CODE CREW', 72, 476);
+
+    const a = document.createElement('a');
+    a.download = `code-crew-${opts.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'run'}.png`;
+    a.href = cv.toDataURL('image/png');
+    document.body.append(a);
+    a.click();
+    a.remove();
+    return true;
+  } catch {
+    return false;
+  }
 }
-interface RecapData { rank?: { rank: string; title: string }; impression?: number; confidence?: number; state?: RecapState; secretEnding?: boolean }
-
-const font = 'font-family:"Press Start 2P",monospace;';
-const ink = '#1a1c2c';
-const silver = '#94b0c2';
 
 export class RecapScene extends Phaser.Scene {
-  private sourceTag?: HTMLSpanElement;
-  private recapBody!: HTMLParagraphElement;
-  private tipText!: HTMLParagraphElement;
-  private copyButton!: HTMLButtonElement;
-  private shareLine = '';
-  private currentHeadline = 'One More Commit';
   private overlay?: HTMLDivElement;
-  private lifecycleToken = 0;
 
   constructor() { super('RecapScene'); }
 
-  create(data: RecapData = {}): void {
+  create(): void {
     configurePixelScene(this);
-    attachCrtHotkey(this);
-    this.lifecycleToken += 1;
-    this.cameras.main.setBackgroundColor(ink);
-    sfx.attach(this, 310, 18);
-    const rank = data.rank ?? { rank: '-', title: 'Run Complete' };
-    const run = data.state ?? {
-      playerName: gameState.playerName, progress: gameState.progress, energy: gameState.energy, morale: gameState.morale,
-      bugs: gameState.bugs, clock: gameState.clock, cutFeatures: [...gameState.cutFeatures], history: [...gameState.history],
-      score: gameState.score, maxCombo: gameState.maxCombo, modifierName: gameState.modifier.name, dailySeed: gameState.dailySeed,
-    };
-    const finalScore = Math.round((run.score ?? gameState.score) + (data.impression ?? 0) * 10);
-    if (rank.rank === 'S' || data.secretEnding) saveUnlockedAchievement('perfect-demo');
-    if (data.secretEnding) saveUnlockedAchievement('shipped-prod');
-    const topScores = saveHighScore({
-      name: run.playerName,
-      score: finalScore,
-      rank: rank.rank,
-      modifier: run.modifierName ?? gameState.modifier.name,
-      date: run.dailySeed ?? new Date().toISOString().slice(0, 10),
-    });
-    this.shareLine = `${run.playerName} scored ${finalScore} (rank ${rank.rank} '${rank.title}') in Hackathon Panic Sim`;
+    this.cameras.main.setBackgroundColor('#101321');
 
-    const overlay = document.createElement('div');
-    overlay.style.cssText = `position:absolute;inset:0;z-index:100;display:grid;place-items:center;background:#0d1220;font-family:"Press Start 2P",monospace;color:#f4f4f4;`;
-    const panel = document.createElement('main');
-    const borderCol = data.secretEnding ? '#ffcd75' : silver;
-    const panelBg = data.secretEnding ? '#241a0d' : '#1a1c2c';
-    panel.style.cssText = `box-sizing:border-box;width:min(920px,96%);max-height:96%;overflow:auto;padding:24px;border:9px solid ${borderCol};outline:3px solid ${ink};background:${panelBg};box-shadow:9px 9px #0d1220;`;
-    const header = document.createElement('div');
-    header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:16px;';
-    const title = document.createElement('div');
-    title.textContent = `${run.playerName.toUpperCase()}'S DEMO DAY RECAP`;
-    title.style.cssText = `font-size:24px;color:#41a6f6;line-height:1.5;${font}`;
-    header.append(title);
-    if (DEBUG) {
-      this.sourceTag = document.createElement('span');
-      this.sourceTag.textContent = 'FALLBACK';
-      this.sourceTag.style.cssText = `font-size:16px;color:#94b0c2;${font}`;
-      header.append(this.sourceTag);
-    }
-    const rankRow = document.createElement('div');
-    rankRow.style.cssText = 'display:flex;align-items:center;gap:24px;margin:16px 0 8px;';
-    const rankLetter = document.createElement('strong');
-    rankLetter.textContent = rank.rank;
-    rankLetter.style.cssText = `font-size:64px;line-height:1.1;color:#ffcd75;${font}`;
-    const rankTitle = document.createElement('strong');
-    rankTitle.textContent = rank.title.toUpperCase();
-    rankTitle.style.cssText = `font-size:24px;color:#f4f4f4;line-height:1.5;${font}`;
-    rankRow.append(rankLetter, rankTitle);
-    const stats = document.createElement('p');
-    const seedNote = run.dailySeed ? `  DAILY ${run.dailySeed}` : '';
-    stats.textContent = `SCORE ${finalScore}  MAX x${run.maxCombo ?? gameState.maxCombo}  MOD: ${run.modifierName ?? 'Standard'}${seedNote}`;
-    stats.style.cssText = `font-size:14px;line-height:1.7;color:#a7f070;margin:6px 0;${font}`;
-    const stats2 = document.createElement('p');
-    stats2.textContent = `IMP ${data.impression ?? 0}  CONF ${data.confidence ?? 0}  PROG ${run.progress}  ENERGY ${run.energy}  MORALE ${run.morale}  BUGS ${run.bugs}`;
-    stats2.style.cssText = `font-size:13px;line-height:1.7;color:#94b0c2;margin:6px 0;${font}`;
-    const cuts = document.createElement('p');
-    cuts.textContent = `CUT FEATURES: ${run.cutFeatures.length ? run.cutFeatures.join(', ') : 'NONE'}`;
-    cuts.style.cssText = `font-size:13px;line-height:1.6;color:#41a6f6;margin:6px 0 12px;${font}`;
-    const board = document.createElement('div');
-    board.style.cssText = 'padding:12px 16px;border:4px solid #566c86;background:#141824;margin:12px 0;';
-    const boardTitle = document.createElement('div');
-    boardTitle.textContent = 'LOCAL HIGH SCORES (TOP 5)';
-    boardTitle.style.cssText = `font-size:13px;color:#ffcd75;margin-bottom:8px;${font}`;
-    board.append(boardTitle);
-    topScores.forEach((entry, idx) => {
-      const row = document.createElement('div');
-      row.textContent = `${idx + 1}. ${entry.name.slice(0, 10).padEnd(10)} ${String(entry.score).padStart(6)}  [${entry.rank}]  ${entry.modifier.slice(0, 12)}`;
-      row.style.cssText = `font-size:11px;line-height:1.7;color:${idx === 0 ? '#a7f070' : '#d6e1ef'};${font}`;
-      board.append(row);
+    const run = getActiveRun();
+    const finalized = run.finalRubric && run.finalRank && run.finalStars !== undefined
+      ? { rubric: run.finalRubric, stars: run.finalStars, rank: run.finalRank }
+      : finalizeRunScore(run);
+
+    // Save achievements, leaderboard & run history
+    unlockAchievement('first-sprint');
+    if (finalized.stars === 3) unlockAchievement('three-stars');
+    if (run.tasks.getBrokenCount() === 0) unlockAchievement('clean-sweep');
+    if (run.config.dailySeed) unlockAchievement('daily-player');
+    if (run.config.mode === 'full') unlockAchievement('full-marathon');
+    if (run.bugsSquashed >= 5) unlockAchievement('bug-stomper');
+
+    const today = getTodaySeed();
+    const lb = saveLeaderboardEntry({
+      name: run.config.playerName,
+      mode: run.config.mode,
+      points: run.points,
+      target: run.targetPoints,
+      stars: finalized.stars,
+      rubricTotal: finalized.rubric.total,
+      rank: finalized.rank.rank,
+      role: run.config.role,
+      seed: run.config.seed,
+      date: today,
     });
-    const postmortem = document.createElement('section');
-    postmortem.style.cssText = 'padding:20px;border:6px solid #566c86;background:#20263b;';
-    const postTitle = document.createElement('div');
-    postTitle.textContent = 'POST-MORTEM';
-    postTitle.style.cssText = `font-size:16px;color:#ffcd75;margin-bottom:12px;${font}`;
-    const headline = document.createElement('h2');
-    headline.textContent = 'ASSEMBLING THE LESSONS...';
-    headline.style.cssText = `font-size:24px;line-height:1.5;color:#f4f4f4;margin:0 0 12px;${font}`;
-    this.recapBody = document.createElement('p');
-    this.recapBody.textContent = 'The Judge is assembling a post-mortem from your run...';
-    this.recapBody.style.cssText = `font-size:16px;line-height:1.7;color:#d6e1ef;margin:0 0 12px;${font}`;
-    this.tipText = document.createElement('p');
-    this.tipText.style.cssText = `font-size:16px;line-height:1.7;color:#a7f070;margin:0;${font}`;
-    postmortem.append(postTitle, headline, this.recapBody, this.tipText);
-    const footer = document.createElement('footer');
-    footer.style.cssText = 'display:grid;grid-template-columns:1fr auto;gap:10px 16px;align-items:center;margin-top:16px;';
-    const shareLabel = document.createElement('div');
-    shareLabel.textContent = 'SHARE';
-    shareLabel.style.cssText = `font-size:16px;color:#41a6f6;${font}`;
-    const share = document.createElement('div');
-    share.textContent = this.shareLine;
-    share.style.cssText = `font-size:16px;line-height:1.5;color:#f4f4f4;overflow-wrap:anywhere;${font}`;
+    appendRunHistory({
+      date: today,
+      mode: run.config.mode,
+      problemTitle: run.problem.title,
+      role: run.config.role,
+      points: run.points,
+      stars: finalized.stars,
+      rubricTotal: finalized.rubric.total,
+      rank: finalized.rank.rank,
+      slackerCaught: run.slackerCaught,
+      mistakesCount: run.mistakes.count(),
+    });
+
+    const slackerName = run.crew.slackerId
+      ? (run.crew.bots.find((b) => b.profile.id === run.crew.slackerId)?.profile.name ?? 'Unknown')
+      : 'NOBODY (clean sprint!)';
+
+    const c = pal();
+    const ov = openOverlay(600);
+    ov.style.background = 'transparent';
+    this.overlay = ov;
+
+    const panel = makePanel(18, finalized.rank.secret ? c.gold : c.silver);
+    panel.style.width = 'min(900px, 96%)';
+    panel.style.maxHeight = '95%';
+    panel.style.overflow = 'auto';
+
+    const hdr = document.createElement('div');
+    hdr.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;';
+    const title = document.createElement('h1');
+    title.textContent = `${run.config.playerName.toUpperCase()} — ${finalized.rank.rank} (${finalized.rank.title})`;
+    title.style.cssText = `font-size:14px;color:${c.gold};margin:0;`;
+    const sub = document.createElement('span');
+    sub.textContent = `${run.points} PTS | ${'★'.repeat(finalized.stars)}${'☆'.repeat(3 - finalized.stars)} | RUBRIC ${finalized.rubric.total}/100`;
+    sub.style.cssText = `font-size:9px;color:${c.lime};`;
+    hdr.append(title, sub);
+
+    const postBox = document.createElement('div');
+    postBox.style.cssText = `background:${c.slateDark};border:2px solid ${c.mint};padding:10px;margin-bottom:10px;font-size:9px;line-height:1.55;color:${c.paper};white-space:pre-wrap;`;
+    postBox.textContent = 'Generating AI post-mortem...';
+
+    const reveal = document.createElement('div');
+    reveal.style.cssText = `font-size:8px;color:${c.gold};margin-bottom:10px;line-height:1.5;`;
+    reveal.textContent = `SLACKER REVEAL: ${slackerName}   |   OUTCOME: ${run.slackerOutcomeText}   |   TASKS: ${run.tasks.getCompletedCount()} DONE / ${run.tasks.getBrokenCount()} BROKEN`;
+
+    // Review the Tape (Mistake Log)
+    const tapeBox = document.createElement('div');
+    tapeBox.style.cssText = `background:${c.outline};border:2px solid ${c.coral};padding:9px;margin-bottom:10px;font-size:8px;line-height:1.55;color:${c.coral};white-space:pre-wrap;`;
+    const allMistakes = run.mistakes.getAll();
+    tapeBox.textContent = allMistakes.length
+      ? `REVIEW THE TAPE (${allMistakes.length} logged):\n${allMistakes.slice(0, 6).map((m) => `• [${m.timeSec}s ${m.type}] ${m.task}: ${m.detail}`).join('\n')}`
+      : 'REVIEW THE TAPE: Flawless! Zero mistakes logged.';
+
+    // Leaderboard top 10 preview
+    const lbBox = document.createElement('div');
+    lbBox.style.cssText = `background:${c.outline};border:2px solid ${c.slate};padding:9px;margin-bottom:10px;font-family:${UI_FONT};font-size:8px;line-height:1.6;color:${c.silver};white-space:pre-wrap;`;
+    lbBox.textContent = `TOP ${run.config.mode.toUpperCase()} RUNS:\n${lb.slice(0, 5).map((e, i) => `${i + 1}. ${e.name.padEnd(10)} ${String(e.points).padStart(5)}p  ${e.rubricTotal}/100  ${e.rank}`).join('\n')}`;
+
+    let currentHeadline = finalized.rank.title;
+    const shareText = `${run.config.playerName} scored ${run.points} pts (${'★'.repeat(finalized.stars)}, ${finalized.rubric.total}/100 ${finalized.rank.rank}) on CODE CREW [${run.problem.title}]`;
+
     const actions = document.createElement('div');
-    actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:10px;grid-row:1 / span 2;grid-column:2;justify-content:flex-end;';
-    const pngButton = this.makeButton('PNG CARD', () => {
-      const ok = downloadShareCard({
-        playerName: run.playerName,
-        rank: rank.rank,
-        rankTitle: rank.title,
-        score: finalScore,
-        modifierName: run.modifierName ?? gameState.modifier.name,
-        headline: this.currentHeadline,
-        dailySeed: run.dailySeed,
-        secretEnding: data.secretEnding,
-      });
-      pngButton.textContent = ok ? 'SAVED!' : 'ERROR';
-      sfx.play('confirm');
-      this.time.delayedCall(1200, () => { if (pngButton.isConnected) pngButton.textContent = 'PNG CARD'; });
+    actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:10px;';
+    const pngBtn = makeButton({
+      label: 'PNG CARD', bg: c.navy, border: c.mint, fontSize: 9,
+      onClick: () => {
+        const ok = downloadCrewSharePng({
+          name: run.config.playerName, mode: run.config.mode, problem: run.problem.title,
+          points: run.points, stars: finalized.stars, rank: finalized.rank.rank,
+          headline: currentHeadline, secret: finalized.rank.secret,
+        });
+        pngBtn.textContent = ok ? 'SAVED!' : 'ERROR';
+      },
     });
-    this.copyButton = this.makeButton('COPY TEXT', () => void this.copyShareLine());
-    const playAgain = this.makeButton('PLAY AGAIN', () => this.playAgain());
-    actions.append(pngButton, this.copyButton, playAgain);
-    footer.append(shareLabel, share, actions);
-    panel.append(header, rankRow, stats, stats2, cuts, postmortem, board, footer);
-    overlay.append(panel);
-    document.querySelector('#app')?.append(overlay);
-    this.overlay = overlay;
+    const copyBtn = makeButton({
+      label: 'COPY TEXT', bg: c.charcoal, border: c.gold, fontSize: 9,
+      onClick: () => {
+        void navigator.clipboard?.writeText(shareText).catch(() => {});
+        copyBtn.textContent = 'COPIED!';
+      },
+    });
+    const playAgain = makeButton({
+      label: 'PLAY AGAIN', bg: c.forest, border: c.lime, fontSize: 9,
+      onClick: () => {
+        audio.play('confirm');
+        createRun({ ...defaultRunConfig, appearance: { ...defaultRunConfig.appearance } });
+        this.overlay?.remove();
+        this.overlay = undefined;
+        wipeSceneTo(this, 'BriefingScene');
+      },
+    });
+    const titleBtn = makeButton({
+      label: 'TITLE', bg: c.charcoal, border: c.silver, fontSize: 9,
+      onClick: () => {
+        this.overlay?.remove();
+        this.overlay = undefined;
+        wipeSceneTo(this, 'TitleScene');
+      },
+    });
+    actions.append(pngBtn, copyBtn, playAgain, titleBtn);
 
-    const keyboard = this.input.keyboard;
-    keyboard?.on('keydown-ENTER', this.playAgain, this);
-    keyboard?.on('keydown-SPACE', this.playAgain, this);
+    panel.append(hdr, postBox, reveal, tapeBox, lbBox, actions);
+    ov.append(panel);
+
+    void fetchCrewRecap(
+      run.config.playerName,
+      run.problem.title,
+      finalized.rank,
+      run.points,
+      run.tasks.getBrokenCount(),
+      run.slackerOutcomeText,
+      run.mistakes.summarizeForJudge(3),
+    ).then((copy) => {
+      if (!this.scene.isActive() || !this.overlay) return;
+      currentHeadline = copy.headline;
+      const dbg = isDebugMode() ? ` [${copy.source === 'ai' ? 'AI' : 'FALLBACK'}]` : '';
+      postBox.textContent = `${copy.headline.toUpperCase()}${dbg}\n${copy.postmortem}\nTIP: ${copy.tip}`;
+    });
+
     this.events.once('shutdown', () => {
-      keyboard?.off('keydown-ENTER', this.playAgain, this);
-      keyboard?.off('keydown-SPACE', this.playAgain, this);
       this.overlay?.remove();
       this.overlay = undefined;
     });
-    void this.loadPostMortem(run, rank, headline, this.lifecycleToken);
-  }
-
-  private makeButton(label: string, action: () => void): HTMLButtonElement {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = label;
-    button.style.cssText = `font:16px "Press Start 2P",monospace;color:#ffcd75;background:#333c57;border:3px solid #94b0c2;padding:14px 16px;cursor:pointer;`;
-    button.addEventListener('click', action);
-    return button;
-  }
-
-  private async loadPostMortem(run: RecapState, rank: { rank: string; title: string }, headline: HTMLHeadingElement, token: number): Promise<void> {
-    const result = await generateRecap(run, run.history, rank);
-    if (!this.scene.isActive() || token !== this.lifecycleToken) return;
-    this.setSource(result.source);
-    this.showPostMortem(result, headline);
-  }
-
-  private showPostMortem(copy: RecapCopy, headline: HTMLHeadingElement): void {
-    this.currentHeadline = copy.headline;
-    headline.textContent = copy.headline.toUpperCase();
-    this.recapBody.textContent = copy.postmortem;
-    this.tipText.textContent = `TIP: ${copy.tip}`;
-  }
-
-  private setSource(source: ApiSource): void {
-    if (this.sourceTag) this.sourceTag.textContent = source === 'ai' ? 'AI' : 'FALLBACK';
-  }
-
-  private async copyShareLine(): Promise<void> {
-    try { await navigator.clipboard.writeText(this.shareLine); }
-    catch {
-      const helper = document.createElement('textarea');
-      helper.value = this.shareLine;
-      helper.style.position = 'fixed';
-      helper.style.opacity = '0';
-      document.body.append(helper);
-      helper.select();
-      document.execCommand('copy');
-      helper.remove();
-    }
-    this.copyButton.textContent = 'COPIED!';
-    sfx.play('menu');
-    this.time.delayedCall(1200, () => { if (this.copyButton.isConnected) this.copyButton.textContent = 'COPY TEXT'; });
-  }
-
-  private playAgain(): void {
-    sfx.play('menu');
-    gameState.reset();
-    this.scene.start('GameScene');
   }
 }
