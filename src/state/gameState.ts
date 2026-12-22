@@ -10,6 +10,7 @@ export type StatDelta = Partial<GameStats>;
 export interface HistoryEntry { eventTitle: string; action: string; story: string }
 
 export interface GameState extends GameStats {
+  playerName: string;
   cutFeatures: string[];
   history: HistoryEntry[];
   reset(): void;
@@ -20,10 +21,13 @@ const initialStats: GameStats = { progress: 0, energy: 100, morale: 100, bugs: 0
 
 export const gameState: GameState = {
   ...initialStats,
+  playerName: 'HACKER',
   cutFeatures: [],
   history: [],
   reset() {
+    const playerName = this.playerName;
     Object.assign(this, initialStats);
+    this.playerName = playerName;
     this.cutFeatures = [];
     this.history = [];
   },

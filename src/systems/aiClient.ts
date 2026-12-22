@@ -1,5 +1,6 @@
 import fallbackEvents from '../data/fallbackEvents.json';
 import { BALANCE, RECAP_LIMITS } from '../data/balance';
+import { gameState } from '../state/gameState';
 import type { GameStats } from '../state/gameState';
 
 export type ApiSource = 'ai' | 'mock' | 'error';
@@ -71,7 +72,7 @@ export async function generateRecap(
   rank: { rank: string; title: string },
 ): Promise<RecapCopy> {
   try {
-    const response = await post({ mode: 'recap', state, history, rank });
+    const response = await post({ mode: 'recap', state: withPlayerName(state), history, rank });
     const { headline, postmortem, tip } = response.payload;
     if (response.source !== 'error' && typeof headline === 'string' && typeof postmortem === 'string' && typeof tip === 'string') {
       console.log(`[AI] source=${response.source}`);
@@ -98,7 +99,7 @@ export async function generateRecap(
 
 export async function bossQuestion(state: GameStats & { cutFeatures?: string[] }, history: unknown[]): Promise<BossQuestion> {
   try {
-    const response = await post({ mode: 'boss_question', state, history });
+    const response = await post({ mode: 'boss_question', state: withPlayerName(state), history });
     const payload = response.payload;
     if (response.source !== 'error' && typeof payload.question === 'string' && typeof payload.followup === 'string') {
       console.log(`[AI] source=${response.source}`);
@@ -115,7 +116,7 @@ export async function bossQuestion(state: GameStats & { cutFeatures?: string[] }
 
 export async function judgeBossAnswer(question: string, answer: string, state: GameStats & { cutFeatures?: string[] }, history: unknown[]): Promise<BossJudgeResult> {
   try {
-    const response = await post({ mode: 'boss_judge', state, history, action: { question, answer } });
+    const response = await post({ mode: 'boss_judge', state: withPlayerName(state), history, action: { question, answer } });
     const reaction = response.payload.reaction;
     const impression = response.payload.impression;
     if (response.source !== 'error' && typeof reaction === 'string' && typeof impression === 'number' && Number.isFinite(impression)) {
@@ -166,7 +167,7 @@ function fallbackBossJudge(answer: string): Omit<BossJudgeResult, 'source'> {
 export async function generateEvent(state: GameStats, history: unknown[]): Promise<CrisisEvent> {
   let source: ApiSource = 'error';
   try {
-    const response = await post({ mode: 'event', state, history });
+    const response = await post({ mode: 'event', state: withPlayerName(state), history });
     source = response.source;
     const event = validateEvent(response.payload);
     if (event && source !== 'error') {
@@ -188,7 +189,7 @@ export async function judgeAction(
 ): Promise<ActionResult> {
   let source: ApiSource = 'error';
   try {
-    const response = await post({ mode: 'judge', state, history, action: { eventTitle: event.title, eventText: event.text, action } });
+    const response = await post({ mode: 'judge', state: withPlayerName(state), history, action: { eventTitle: event.title, eventText: event.text, action } });
     source = response.source;
     const result = validateResult(response.payload);
     if (result && source !== 'error') {
@@ -276,6 +277,11 @@ function randomSmallDelta(): number {
 
 function limitWords(text: string, maxWords: number): string {
   return text.replace(/[\u0000-\u001f]/g, ' ').trim().split(/\s+/).slice(0, maxWords).join(' ');
+}
+
+function withPlayerName<T extends GameStats>(state: T): T & { playerName: string } {
+  const name = (state as T & { playerName?: string }).playerName || gameState.playerName;
+  return { ...state, playerName: name };
 }
 
 function pick<T>(items: readonly T[]): T {

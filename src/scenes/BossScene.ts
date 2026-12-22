@@ -6,6 +6,7 @@ import { createPlaceholderTextures, TEXTURES } from '../systems/placeholderArt';
 import { sfx } from '../systems/sfx';
 
 interface RunState {
+  playerName: string;
   progress: number;
   energy: number;
   morale: number;
@@ -57,6 +58,7 @@ export class BossScene extends Phaser.Scene {
     this.lifecycleToken += 1;
     const given = data.finalGameState;
     this.runState = given ? {
+      playerName: given.playerName,
       progress: given.progress,
       energy: given.energy,
       morale: given.morale,
@@ -65,6 +67,7 @@ export class BossScene extends Phaser.Scene {
       cutFeatures: [...given.cutFeatures],
       history: [...given.history],
     } : {
+      playerName: gameState.playerName,
       progress: gameState.progress,
       energy: gameState.energy,
       morale: gameState.morale,
@@ -187,7 +190,7 @@ export class BossScene extends Phaser.Scene {
     this.question = next ? await next : await bossQuestion(this.runState, this.runState.history);
     if (!this.scene.isActive() || token !== this.lifecycleToken) return;
     this.setSource(this.question.source);
-    this.typeText(`JUDGE: ${this.question.question}`, () => {
+    this.typeText(`JUDGE: ${this.runState.playerName}, ${this.question.question}`, () => {
       this.canChoose = true;
       this.refreshMenu();
       // Ask the next question while the player considers this round's four moves.

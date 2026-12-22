@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { BootScene } from './scenes/BootScene';
 import { TitleScene } from './scenes/TitleScene';
+import { NameEntryScene } from './scenes/NameEntryScene';
+import { HowToPlayScene } from './scenes/HowToPlayScene';
 import { GameScene } from './scenes/GameScene';
 import { BossScene } from './scenes/BossScene';
 import { RecapScene } from './scenes/RecapScene';
@@ -26,8 +28,15 @@ const launchGame = (): void => {
       autoCenter: Phaser.Scale.CENTER_BOTH,
       autoRound: true,
     },
-    scene: [BootScene, TitleScene, GameScene, BossScene, RecapScene],
+    scene: [BootScene, TitleScene, NameEntryScene, HowToPlayScene, GameScene, BossScene, RecapScene],
   });
 };
 
 void document.fonts.load('8px "Press Start 2P"').then(launchGame, launchGame);
+
+window.addEventListener('error', (event) => {
+  console.error('[Game runtime error]', event.message);
+});
+window.addEventListener('unhandledrejection', (event) => {
+  console.error('[Game async error]', event.reason);
+});

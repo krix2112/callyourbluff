@@ -18,7 +18,13 @@ interface Station {
   width: number;
   height: number;
   object: Phaser.GameObjects.Image;
+  labelText: Phaser.GameObjects.Text;
   prompt: Phaser.GameObjects.Text;
+  icon: string;
+  promptY: number;
+  promptTween?: Phaser.Tweens.Tween;
+  steam?: Phaser.GameObjects.Image;
+  terminalCursor?: Phaser.GameObjects.Rectangle;
 }
 
 const TEAMMATE_LINES = [
@@ -31,7 +37,9 @@ const TEAMMATE_LINES = [
 ];
 
 export class GameScene extends Phaser.Scene {
-  private player!: Phaser.GameObjects.Image;
+  private player!: Phaser.GameObjects.Sprite;
+  private playerNameTag!: Phaser.GameObjects.Text;
+  private playerShadow!: Phaser.GameObjects.Ellipse;
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private hud!: Hud;
@@ -54,6 +62,10 @@ export class GameScene extends Phaser.Scene {
   private tabPaused = false;
   private runToken = 0;
   private ignoreNextDelta = false;
+  private transitioning = false;
+  private finalWarningShown = false;
+  private finalVignette?: Phaser.GameObjects.Graphics;
+  private finalBanner?: Phaser.GameObjects.Text;
 
   constructor() { super('GameScene'); }
 
@@ -65,13 +77,22 @@ export class GameScene extends Phaser.Scene {
     this.collapsed = false;
     this.tabPaused = false;
     this.ignoreNextDelta = false;
+    this.transitioning = false;
+    this.finalWarningShown = false;
+    this.finalVignette = undefined;
+    this.finalBanner = undefined;
     this.runToken += 1;
     this.eventManager.reset();
     sfx.attach(this, 310, 18);
     createPlaceholderTextures(this);
+    this.createAnimations();
     this.drawRoom();
     this.createStations();
-    this.player = this.add.image(40, 42, TEXTURES.player).setDepth(5);
+    this.playerShadow = this.add.ellipse(40, 50, 14, 5, 0x0a1019, 0.45).setDepth(4);
+    this.player = this.add.sprite(40, 42, TEXTURES.player).setDepth(5);
+    this.playerNameTag = this.add.text(40, 30, gameState.playerName, {
+      fontFamily: 'Press Start 2P', fontSize: '4px', color: '#d9e8f7', backgroundColor: '#111827', padding: { x: 2, y: 1 },
+    }).setOrigin(0.5, 1).setDepth(8);
     this.cursors = this.input.keyboard!.createCursorKeys();
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,E,F2,F3') as Record<string, Phaser.Input.Keyboard.Key>;
     this.hud = new Hud(this);
@@ -98,6 +119,7 @@ export class GameScene extends Phaser.Scene {
     if (this.ignoreNextDelta) { this.ignoreNextDelta = false; delta = 0; }
     if (!this.eventPopup && !this.eventLoading) this.updateClock(delta);
     if (this.elapsedMs >= BALANCE.roundDurationMs) { this.jumpToBoss(); return; }
+    this.updateFinalWarning();
 
     if (this.eventPopup || this.eventLoading) { this.hud.update(); return; }
 
@@ -118,7 +140,14 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
+    const oldX = this.player.x;
+    const oldY = this.player.y;
     this.movePlayer(delta);
+    const moving = Math.abs(this.player.x - oldX) + Math.abs(this.player.y - oldY) > 0.01;
+    if (moving) this.player.play('player-walk', true);
+    else { this.player.anims.stop(); this.player.setTexture(TEXTURES.player); }
+    this.playerShadow.setPosition(this.player.x, this.player.y + 7);
+    this.playerNameTag.setPosition(this.player.x, this.player.y - 9);
     this.activeStation = this.findNearbyStation();
     this.updatePrompts();
     if (this.activeStation && Phaser.Input.Keyboard.JustDown(this.keys.E)) this.startAction(this.activeStation);
@@ -195,39 +224,66 @@ export class GameScene extends Phaser.Scene {
   }
 
   private drawRoom(): void {
-    // Top and bottom walls, plus side walls, leave an open 16px-tiled interior.
-    for (let x = 0; x < 20; x++) {
-      for (let y = 1; y < 11; y++) this.add.image(x * 16 + 8, y * 16 + 8, (x + y) % 2 ? TEXTURES.floorA : TEXTURES.floorB);
+    // Tile every visible row so the lower wall ends exactly at the canvas edge.
+    for (let x = 1; x < 19; x++) {
+      for (let y = 2; y < 10; y++) this.add.image(x * 16 + 8, y * 16 + 8, (x + y) % 2 ? TEXTURES.floorA : TEXTURES.floorB);
       this.add.image(x * 16 + 8, 24, TEXTURES.wall).setDepth(2);
-      this.add.image(x * 16 + 8, 168, TEXTURES.wall).setDepth(2);
+      this.add.image(x * 16 + 8, 172, TEXTURES.wall).setDepth(2);
     }
-    for (let y = 1; y < 11; y++) {
+    for (let y = 2; y < 10; y++) {
       this.add.image(8, y * 16 + 8, TEXTURES.wall).setDepth(2);
       this.add.image(312, y * 16 + 8, TEXTURES.wall).setDepth(2);
     }
+    for (const x of [8, 312]) for (const y of [24, 172]) this.add.image(x, y, TEXTURES.wall).setDepth(2);
+    this.add.image(160, 92, TEXTURES.rug).setDepth(1);
+    this.add.image(114, 24, TEXTURES.poster).setScale(0.65).setDepth(3);
+    this.add.image(185, 24, TEXTURES.window).setScale(0.68).setDepth(3);
+    const clock = this.add.graphics().setDepth(3);
+    clock.fillStyle(0xb8c8d7).fillCircle(42, 24, 6).lineStyle(1, 0x27384a).strokeCircle(42, 24, 5);
+    clock.lineStyle(1, 0x27384a).lineBetween(42, 24, 42, 20).lineBetween(42, 24, 45, 25);
+    const cable = this.add.graphics().setDepth(2);
+    cable.lineStyle(1, 0x17202c).lineBetween(20, 33, 20, 45).lineBetween(20, 45, 32, 45);
+    cable.lineStyle(1, 0x17202c).lineBetween(284, 34, 284, 46).lineBetween(284, 46, 298, 46);
   }
 
   private createStations(): void {
-    const definitions: Array<{ id: StationId; label: string; action: string; x: number; y: number; texture: string }> = [
-      { id: 'desk', label: 'DESK', action: 'Code', x: 64, y: 72, texture: TEXTURES.desk },
-      { id: 'coffee', label: 'COFFEE', action: 'Coffee', x: 256, y: 72, texture: TEXTURES.coffee },
-      { id: 'teammate', label: 'TEAMMATE', action: 'Chat', x: 160, y: 48, texture: TEXTURES.teammate },
-      { id: 'whiteboard', label: 'WHITEBOARD', action: 'Cut feature', x: 64, y: 128, texture: TEXTURES.whiteboard },
-      { id: 'terminal', label: 'TERMINAL', action: 'Deploy', x: 256, y: 128, texture: TEXTURES.terminal },
+    const definitions: Array<{ id: StationId; label: string; icon: string; action: string; x: number; y: number; texture: string }> = [
+      { id: 'desk', label: 'DESK', icon: '[D]', action: 'CODE', x: 64, y: 72, texture: TEXTURES.desk },
+      { id: 'coffee', label: 'COFFEE', icon: '[C]', action: 'COFFEE', x: 256, y: 72, texture: TEXTURES.coffee },
+      { id: 'teammate', label: 'TEAMMATE', icon: '[T]', action: 'CHAT', x: 160, y: 48, texture: TEXTURES.teammateIdleA },
+      { id: 'whiteboard', label: 'WHITEBOARD', icon: '[W]', action: 'CUT FEATURE', x: 64, y: 128, texture: TEXTURES.whiteboardStates[0] },
+      { id: 'terminal', label: 'TERMINAL', icon: '[>]', action: 'DEPLOY', x: 256, y: 128, texture: TEXTURES.terminal },
     ];
     for (const definition of definitions) {
-      const object = this.add.image(definition.x, definition.y, definition.texture).setDepth(4);
+      const object = definition.id === 'teammate'
+        ? this.add.sprite(definition.x, definition.y, definition.texture).setDepth(4)
+        : this.add.image(definition.x, definition.y, definition.texture).setDepth(4);
       const bounds = object.getBounds();
-      const label = this.add.text(definition.x, bounds.top - 10, definition.label, {
-        fontFamily: 'Press Start 2P', fontSize: '7px', color: '#ffffff', backgroundColor: '#17202c', padding: { x: 2, y: 1 },
-      }).setOrigin(0.5, 1).setDepth(7);
-      const prompt = this.add.text(definition.x, bounds.top - 20, '', {
+      const label = this.add.text(definition.x, bounds.top - 1, definition.icon, {
+        fontFamily: 'Press Start 2P', fontSize: '7px', color: '#d9e8f7', backgroundColor: '#17202c', padding: { x: 2, y: 1 },
+      }).setOrigin(0.5, 1).setDepth(7).setAlpha(0.8);
+      const promptY = bounds.top - 13;
+      const prompt = this.add.text(definition.x, promptY, '', {
         fontFamily: 'Press Start 2P', fontSize: '7px', color: '#ffe28a', backgroundColor: '#17202c', padding: { x: 2, y: 1 },
       }).setOrigin(0.5, 1).setDepth(8).setVisible(false);
-      // Keep the station label in front of the sprite and the prompt above the label.
-      label.setDepth(7);
-      this.stations.push({ ...definition, width: object.width, height: object.height, object, prompt });
+      let steam: Phaser.GameObjects.Image | undefined;
+      let terminalCursor: Phaser.GameObjects.Rectangle | undefined;
+      if (definition.id === 'coffee') {
+        steam = this.add.image(definition.x + 4, bounds.top - 3, TEXTURES.steam).setDepth(6).setAlpha(0.65);
+        this.tweens.add({ targets: steam, y: steam.y - 2, alpha: 0.2, duration: 650, yoyo: true, repeat: -1 });
+      }
+      if (definition.id === 'terminal') {
+        terminalCursor = this.add.rectangle(definition.x - 4, definition.y - 1, 2, 2, 0x8ef0bd).setDepth(6);
+        this.tweens.add({ targets: terminalCursor, alpha: 0, duration: 360, yoyo: true, repeat: -1 });
+      }
+      if (definition.id === 'teammate' && object instanceof Phaser.GameObjects.Sprite) object.play('teammate-idle');
+      this.stations.push({ ...definition, width: object.width, height: object.height, object, labelText: label, prompt, promptY, steam, terminalCursor });
     }
+  }
+
+  private createAnimations(): void {
+    if (!this.anims.exists('player-walk')) this.anims.create({ key: 'player-walk', frames: [{ key: TEXTURES.playerWalkA }, { key: TEXTURES.playerWalkB }], frameRate: 5, repeat: -1 });
+    if (!this.anims.exists('teammate-idle')) this.anims.create({ key: 'teammate-idle', frames: [{ key: TEXTURES.teammateIdleA }, { key: TEXTURES.teammateIdleB }], frameRate: 1.5, repeat: -1 });
   }
 
   private movePlayer(delta: number): void {
@@ -246,7 +302,7 @@ export class GameScene extends Phaser.Scene {
     const right = nextX + 6;
     const top = nextY - 7;
     const bottom = nextY + 7;
-    if (left < 16 || right > 304 || top < 32 || bottom > 160) return;
+    if (left < 16 || right > 304 || top < 32 || bottom > 164) return;
     const hitsStation = this.stations.some(({ object }) => {
       const b = object.getBounds();
       return left < b.right && right > b.left && top < b.bottom && bottom > b.top;
@@ -264,7 +320,12 @@ export class GameScene extends Phaser.Scene {
       let message = `[E] ${station.action}`;
       if (station.id === 'coffee' && this.time.now < this.coffeeReadyAt) message = 'cooling down';
       if (station.id === 'whiteboard' && gameState.cutFeatures.length >= BALANCE.whiteboard.maxCuts) message = 'no more cuts';
-      station.prompt.setText(message).setVisible(nearby);
+      const fullLabel = nearby ? `${station.icon} ${station.label}` : station.icon;
+      if (station.labelText.text !== fullLabel) station.labelText.setText(fullLabel);
+      station.labelText.setColor(nearby ? '#ffffff' : '#b7c7d8');
+      station.prompt.setPosition(station.x, station.promptY).setText(message).setVisible(nearby);
+      if (nearby && !station.promptTween) station.promptTween = this.tweens.add({ targets: station.prompt, y: station.promptY - 2, duration: 400, yoyo: true, repeat: -1 });
+      if (!nearby && station.promptTween) { station.promptTween.stop(); station.promptTween = undefined; station.prompt.y = station.promptY; }
     }
   }
 
@@ -321,6 +382,7 @@ export class GameScene extends Phaser.Scene {
         const feature = BALANCE.whiteboard.features[gameState.cutFeatures.length];
         if (feature) {
           gameState.cutFeatures.push(feature);
+          station.object.setTexture(TEXTURES.whiteboardStates[gameState.cutFeatures.length]);
           gameState.applyDelta({ progress: BALANCE.whiteboard.progress, morale: BALANCE.whiteboard.morale });
           this.showStatus(`CUT: ${feature.toUpperCase()}`);
         }
@@ -377,11 +439,29 @@ export class GameScene extends Phaser.Scene {
   }
 
   private jumpToBoss(): void {
-    if (!this.scene.isActive()) return;
-    this.scene.start('BossScene', { finalGameState: {
+    if (!this.scene.isActive() || this.transitioning) return;
+    this.transitioning = true;
+    this.finalBanner = this.add.text(160, 87, 'TIME UP! DEMO DAY!', {
+      fontFamily: 'Press Start 2P', fontSize: '9px', color: '#ffe28a', backgroundColor: '#111827', padding: { x: 5, y: 4 },
+    }).setOrigin(0.5).setDepth(50);
+    this.tweens.add({ targets: this.finalBanner, scale: 1.08, duration: 260, yoyo: true, repeat: 1 });
+    this.time.delayedCall(1100, () => this.scene.start('BossScene', { finalGameState: {
       progress: gameState.progress, energy: gameState.energy, morale: gameState.morale, bugs: gameState.bugs,
-      clock: gameState.clock, cutFeatures: [...gameState.cutFeatures], history: [...gameState.history],
-    } });
+      clock: gameState.clock, cutFeatures: [...gameState.cutFeatures], history: [...gameState.history], playerName: gameState.playerName,
+    } }));
+  }
+
+  private updateFinalWarning(): void {
+    const remaining = BALANCE.roundDurationMs - this.elapsedMs;
+    if (remaining > 30_000 || this.finalWarningShown) return;
+    this.finalWarningShown = true;
+    this.finalVignette = this.add.graphics().setDepth(18).setScrollFactor(0);
+    this.finalVignette.lineStyle(3, 0xff5267, 0.45).strokeRect(2, 18, 316, 160);
+    this.tweens.add({ targets: this.finalVignette, alpha: 0.15, duration: 750, yoyo: true, repeat: -1 });
+    this.finalBanner = this.add.text(160, 21, '5 MINUTES LEFT!', {
+      fontFamily: 'Press Start 2P', fontSize: '6px', color: '#ff8c96', backgroundColor: '#1b1722', padding: { x: 3, y: 2 },
+    }).setOrigin(0.5, 0).setDepth(19);
+    this.tweens.add({ targets: this.finalBanner, alpha: 0.55, duration: 500, yoyo: true, repeat: -1 });
   }
 
   private showFloatingDeltas(before: { progress: number; energy: number; morale: number; bugs: number }): void {

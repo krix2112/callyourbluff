@@ -14,18 +14,24 @@ export class Hud {
   private readonly bars: BarParts[];
   private readonly bugText: Phaser.GameObjects.Text;
   private readonly clockText: Phaser.GameObjects.Text;
+  private readonly nameText: Phaser.GameObjects.Text;
+  private readonly bugIcon: Phaser.GameObjects.Graphics;
   private previous?: [number, number, number, number];
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
     scene.add.rectangle(160, 8, 320, 16, 0x101827).setDepth(20);
     this.bars = [
-      this.makeBar(scene, 'P', 3, 13, 30, 45, 0x72d6a0),
-      this.makeBar(scene, 'E', 59, 69, 30, 101, 0xf5c45e),
-      this.makeBar(scene, 'M', 115, 125, 30, 157, 0x8bd3ff),
+      this.makeBar(scene, 'PR', 2, 20, 22, 44, 0x72d6a0),
+      this.makeBar(scene, 'EN', 58, 76, 22, 100, 0xf5c45e),
+      this.makeBar(scene, 'MO', 114, 132, 22, 156, 0x8bd3ff),
     ];
-    this.bugText = scene.add.text(180, 4, '', { fontFamily: 'Press Start 2P', fontSize: '5px', color: '#ff9a9a' }).setDepth(22);
-    this.clockText = scene.add.text(253, 4, '', { fontFamily: 'Press Start 2P', fontSize: '4px', color: '#e8eef7' }).setDepth(22);
+    this.bugIcon = scene.add.graphics().setDepth(23);
+    this.bugIcon.fillStyle(0xe86a78).fillRect(178, 6, 5, 4).fillRect(179, 4, 3, 2);
+    this.bugIcon.lineStyle(1, 0xe86a78).lineBetween(177, 5, 175, 4).lineBetween(177, 8, 175, 9).lineBetween(184, 5, 186, 4).lineBetween(184, 8, 186, 9);
+    this.bugText = scene.add.text(188, 5, '', { fontFamily: 'Press Start 2P', fontSize: '4px', color: '#ff9a9a' }).setDepth(22);
+    this.nameText = scene.add.text(211, 5, '', { fontFamily: 'Press Start 2P', fontSize: '3px', color: '#9fb0c3' }).setDepth(22);
+    this.clockText = scene.add.text(318, 5, '', { fontFamily: 'Press Start 2P', fontSize: '4px', color: '#e8eef7' }).setOrigin(1, 0).setDepth(22);
     this.update();
   }
 
@@ -43,6 +49,7 @@ export class Hud {
       if (this.previous && this.previous[index] !== value) this.flash(bar.fill);
     });
     this.bugText.setText(`B:${stats[3]}`);
+    this.nameText.setText(gameState.playerName.slice(0, 10).toUpperCase());
     if (this.previous && this.previous[3] !== stats[3]) this.flash(this.bugText);
     this.previous = stats;
 
@@ -65,10 +72,10 @@ export class Hud {
   }
 
   private makeBar(scene: Phaser.Scene, label: string, labelX: number, barX: number, width: number, valueX: number, color: number): BarParts {
-    scene.add.text(labelX, 5, label, { fontFamily: 'Press Start 2P', fontSize: '4px', color: '#9fb0c3' }).setDepth(22);
+    scene.add.text(labelX, 5, label, { fontFamily: 'Press Start 2P', fontSize: '3px', color: '#9fb0c3' }).setDepth(22);
     scene.add.rectangle(barX, 8, width, 6, 0x3b4858).setOrigin(0, 0.5).setDepth(21);
     const fill = scene.add.rectangle(barX, 8, width, 4, color).setOrigin(0, 0.5).setDepth(22);
-    const value = scene.add.text(valueX, 5, '0', { fontFamily: 'Press Start 2P', fontSize: '4px', color: '#ffffff' }).setDepth(22);
+    const value = scene.add.text(valueX, 5, '0', { fontFamily: 'Press Start 2P', fontSize: '3px', color: '#ffffff' }).setDepth(22);
     return { fill, width, value, color };
   }
 

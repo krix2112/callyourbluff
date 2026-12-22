@@ -5,6 +5,7 @@ import { generateRecap, type ApiSource, type RecapCopy } from '../systems/aiClie
 import { sfx } from '../systems/sfx';
 
 interface RecapState {
+  playerName: string;
   progress: number;
   energy: number;
   morale: number;
@@ -36,12 +37,13 @@ export class RecapScene extends Phaser.Scene {
     sfx.attach(this, 310, 18);
     const rank = data.rank ?? { rank: '-', title: 'Run Complete' };
     const run = data.state ?? {
+      playerName: gameState.playerName,
       progress: gameState.progress, energy: gameState.energy, morale: gameState.morale, bugs: gameState.bugs,
       clock: gameState.clock, cutFeatures: [...gameState.cutFeatures], history: [...gameState.history],
     };
-    this.shareLine = `I got rank ${rank.rank} '${rank.title}' in Hackathon Panic Sim`;
+    this.shareLine = `${run.playerName} got rank ${rank.rank} '${rank.title}' in Hackathon Panic Sim`;
     this.add.rectangle(160, 90, 316, 176, 0x17202c).setStrokeStyle(2, 0x65758b);
-    this.add.text(10, 8, 'DEMO DAY RECAP', { fontFamily: 'Press Start 2P', fontSize: '6px', color: '#8bd3ff' });
+    this.add.text(10, 8, `${run.playerName.toUpperCase()}'S DEMO DAY RECAP`, { fontFamily: 'Press Start 2P', fontSize: '5px', color: '#8bd3ff' });
     this.add.text(10, 23, rank.rank, { fontFamily: 'Press Start 2P', fontSize: '16px', color: '#f6d365' });
     this.add.text(43, 28, rank.title.toUpperCase(), { fontFamily: 'Press Start 2P', fontSize: '7px', color: '#ffffff' });
     this.add.text(10, 49, `IMP ${data.impression ?? 0}   CONF ${data.confidence ?? 0}`, {
@@ -125,6 +127,6 @@ export class RecapScene extends Phaser.Scene {
   private playAgain(): void {
     sfx.play('menu');
     gameState.reset();
-    this.scene.start('TitleScene');
+    this.scene.start('GameScene');
   }
 }
