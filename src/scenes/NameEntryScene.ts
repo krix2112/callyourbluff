@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
 import { configurePixelScene } from '../config/render';
 import { gameState } from '../state/gameState';
+import { attachCrtHotkey, wipeToScene } from '../systems/juice';
 import { sfx } from '../systems/sfx';
-
-const NAME_STORAGE_KEY = 'hackathon-panic-sim-player-name';
+import { loadPlayerName, savePlayerName } from '../systems/storage';
 
 export class NameEntryScene extends Phaser.Scene {
   private overlay?: HTMLDivElement;
@@ -12,6 +12,7 @@ export class NameEntryScene extends Phaser.Scene {
 
   create(): void {
     configurePixelScene(this);
+    attachCrtHotkey(this);
     this.cameras.main.setBackgroundColor('#0d1220');
     sfx.attach(this, 310, 4);
     this.add.rectangle(160, 90, 300, 142, 0x17202c).setStrokeStyle(2, 0x839bb7);
@@ -47,7 +48,10 @@ export class NameEntryScene extends Phaser.Scene {
     const confirm = document.createElement('button');
     confirm.type = 'button';
     confirm.textContent = 'CONTINUE';
-    confirm.style.cssText = 'margin-top:36px;padding:27px 36px;color:#f6d365;background:#26374a;border:1px solid #839bb7;font:16px "Press Start 2P";cursor:pointer;';
+    confirm.style.cssText = 'margin-top:36px;padding:24px 36px;color:#1a1c2c;background:#ffcd75;border:4px solid #f4f4f4;box-shadow:5px 5px #080d16;font:16px "Press Start 2P";cursor:pointer;transition:transform 0.08s;';
+    confirm.addEventListener('mouseenter', () => { confirm.style.background = '#a7f070'; confirm.style.transform = 'translateY(-2px)'; });
+    confirm.addEventListener('mouseleave', () => { confirm.style.background = '#ffcd75'; confirm.style.transform = 'translateY(0)'; });
+    confirm.addEventListener('mousedown', () => { confirm.style.transform = 'translateY(2px)'; });
     confirm.addEventListener('click', () => this.confirmName(input.value));
     const panel = document.createElement('div');
     panel.style.cssText = 'display:flex;flex-direction:column;align-items:center;';
@@ -66,14 +70,12 @@ export class NameEntryScene extends Phaser.Scene {
   private confirmName(value: string): void {
     const playerName = value.replace(/[^A-Za-z0-9 _-]/g, '').slice(0, 12).trim() || 'HACKER';
     gameState.playerName = playerName;
-    try { localStorage.setItem(NAME_STORAGE_KEY, playerName); }
-    catch { /* The current run still keeps the entered name in memory. */ }
+    savePlayerName(playerName);
     sfx.play('confirm');
-    this.scene.start('HowToPlayScene');
+    wipeToScene(this, 'HowToPlayScene');
   }
 
   private loadStoredName(): string {
-    try { return (localStorage.getItem(NAME_STORAGE_KEY) ?? '').replace(/[^A-Za-z0-9 _-]/g, '').slice(0, 12).trim(); }
-    catch { return ''; }
+    return loadPlayerName();
   }
 }

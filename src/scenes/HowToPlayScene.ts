@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { configurePixelScene } from '../config/render';
+import { attachCrtHotkey, wipeToScene } from '../systems/juice';
 import { createPlaceholderTextures, TEXTURES } from '../systems/placeholderArt';
 import { sfx } from '../systems/sfx';
 
@@ -8,6 +9,7 @@ export class HowToPlayScene extends Phaser.Scene {
 
   create(): void {
     configurePixelScene(this);
+    attachCrtHotkey(this);
     this.cameras.main.setBackgroundColor('#0d1220');
     sfx.attach(this, 310, 4);
     createPlaceholderTextures(this);
@@ -16,8 +18,8 @@ export class HowToPlayScene extends Phaser.Scene {
     this.add.text(10, 20, 'Survive hackathon chaos, then win over the Judge at Demo Day.', {
       fontFamily: 'Press Start 2P', fontSize: '8px', color: '#d5e1ed', wordWrap: { width: 295 },
     });
-    this.add.text(10, 39, 'WASD / ARROWS MOVE   E USE STATION', { fontFamily: 'Press Start 2P', fontSize: '8px', color: '#a9d7ff' });
-    this.add.text(10, 48, '1/2/3 OR TYPE TO ANSWER   M MUTE', { fontFamily: 'Press Start 2P', fontSize: '8px', color: '#a9d7ff' });
+    this.add.text(10, 39, 'WASD/ARROWS MOVE   E: MINI-GAME', { fontFamily: 'Press Start 2P', fontSize: '8px', color: '#a9d7ff' });
+    this.add.text(10, 48, 'P: PANIC   C: CRT   M: MUTE', { fontFamily: 'Press Start 2P', fontSize: '8px', color: '#a9d7ff' });
 
     const guides = [
       { texture: TEXTURES.desk, text: 'DESK: code, gain progress, risk bugs' },
@@ -50,6 +52,6 @@ export class HowToPlayScene extends Phaser.Scene {
 
   private startGame(): void {
     sfx.play('confirm');
-    this.scene.start('GameScene');
+    wipeToScene(this, 'CutsceneScene', { mode: 'intro', nextScene: 'GameScene' });
   }
 }

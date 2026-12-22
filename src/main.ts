@@ -3,6 +3,7 @@ import { BootScene } from './scenes/BootScene';
 import { TitleScene } from './scenes/TitleScene';
 import { NameEntryScene } from './scenes/NameEntryScene';
 import { HowToPlayScene } from './scenes/HowToPlayScene';
+import { CutsceneScene } from './scenes/CutsceneScene';
 import { GameScene } from './scenes/GameScene';
 import { BossScene } from './scenes/BossScene';
 import { RecapScene } from './scenes/RecapScene';
@@ -35,7 +36,7 @@ const launchGame = (): void => {
       autoCenter: Phaser.Scale.CENTER_BOTH,
       autoRound: true,
     },
-    scene: [BootScene, TitleScene, NameEntryScene, HowToPlayScene, GameScene, BossScene, RecapScene],
+    scene: [BootScene, TitleScene, NameEntryScene, HowToPlayScene, CutsceneScene, GameScene, BossScene, RecapScene],
   });
 };
 

@@ -42,7 +42,7 @@ export class EventPopup {
     event.choices.forEach((choice, index) => {
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = `${index + 1}. ${choice.label} â€” ${choice.hint}`;
+      button.textContent = `${index + 1}. ${choice.label} — ${choice.hint}`;
       button.style.cssText = 'font:16px "Press Start 2P";text-align:left;color:#fff;background:#2a3b50;border:1px solid #7186a1;padding:15px;cursor:pointer;';
       button.addEventListener('click', () => void this.choose(choice.label, index));
       buttons.append(button);

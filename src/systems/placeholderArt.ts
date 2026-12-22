@@ -8,8 +8,11 @@ export const TEXTURES = {
   playerUpA: 'player-up-a', playerUpB: 'player-up-b', playerDownA: 'player-down-a', playerDownB: 'player-down-b',
   playerLeftA: 'player-left-a', playerLeftB: 'player-left-b', playerRightA: 'player-right-a', playerRightB: 'player-right-b',
   coffee: 'coffee', teammate: 'teammate', whiteboard: 'whiteboard', terminal: 'terminal',
-  judge: 'judge', playerBack: 'player-back', poster: 'poster', window: 'window', rug: 'rug', steam: 'steam',
+  judge: 'judge', vcJudge: 'vc-judge', playerBack: 'player-back', poster: 'poster', window: 'window', rug: 'rug', steam: 'steam',
   teammateIdleA: 'teammate-idle-a', teammateIdleB: 'teammate-idle-b',
+  mentor: 'mentor', floorBug: 'floor-bug',
+  pickupEnergy: 'pickup-energy', pickupDuck: 'pickup-duck', pickupPizza: 'pickup-pizza', pickupStack: 'pickup-stack', pickupWifi: 'pickup-wifi',
+  lavaLampA: 'lava-lamp-a', lavaLampB: 'lava-lamp-b', serverRackA: 'server-rack-a', serverRackB: 'server-rack-b',
   whiteboardStates: ['whiteboard-0', 'whiteboard-1', 'whiteboard-2', 'whiteboard-3'],
 } as const;
 
@@ -120,4 +123,94 @@ export function createPlaceholderTextures(scene: Phaser.Scene): void {
     g.fillStyle(PALETTE.charcoal).fillRect(4, 23, 5, 5);
     g.fillRect(11, 23, 5, 5);
   });
+
+  // Mentor NPC (glasses, teal hoodie, clipboard)
+  make(TEXTURES.mentor, 12, 16, (g) => {
+    g.fillStyle(PALETTE.ink).fillRect(2, 0, 8, 7).fillRect(0, 6, 12, 9);
+    g.fillStyle(PALETTE.silver).fillRect(3, 1, 6, 3);
+    g.fillStyle(PALETTE.gold).fillRect(3, 3, 6, 3);
+    g.fillStyle(PALETTE.ink).fillRect(4, 4, 1, 1).fillRect(7, 4, 1, 1);
+    g.fillStyle(PALETTE.teal).fillRect(1, 7, 10, 7);
+    g.fillStyle(PALETTE.paper).fillRect(8, 8, 3, 4);
+    g.fillStyle(PALETTE.ink).fillRect(2, 14, 3, 2).fillRect(7, 14, 3, 2);
+  });
+
+  // Golden VC cameo judge for secret ending
+  make(TEXTURES.vcJudge, 24, 32, (g) => {
+    g.fillStyle(PALETTE.ink).fillRect(5, 0, 14, 16).fillRect(2, 14, 20, 17);
+    g.fillStyle(PALETTE.gold).fillRect(6, 1, 12, 7);
+    g.fillStyle(PALETTE.coral).fillRect(7, 5, 10, 10);
+    g.fillStyle(PALETTE.gold).fillRect(3, 15, 18, 15);
+    g.fillStyle(PALETTE.paper).fillRect(8, 16, 8, 8);
+    g.fillStyle(PALETTE.aqua).fillRect(11, 16, 3, 10);
+    g.fillStyle(PALETTE.ink).fillRect(7, 8, 5, 3).fillRect(13, 8, 5, 3);
+    g.fillStyle(PALETTE.aqua).fillRect(8, 9, 3, 1).fillRect(14, 9, 3, 1);
+    g.fillStyle(PALETTE.lime).fillRect(16, 20, 6, 6);
+    g.fillStyle(PALETTE.ink).fillRect(17, 22, 4, 1);
+    g.fillStyle(PALETTE.charcoal).fillRect(5, 28, 5, 4).fillRect(14, 28, 5, 4);
+  });
+
+  // Crawling floor bug sprite
+  make(TEXTURES.floorBug, 8, 8, (g) => {
+    g.fillStyle(PALETTE.ink).fillRect(1, 2, 6, 4);
+    g.fillStyle(PALETTE.rose).fillRect(2, 2, 4, 4);
+    g.fillStyle(PALETTE.coral).fillRect(3, 3, 2, 1);
+    g.fillStyle(PALETTE.ink).fillRect(0, 2, 1, 1).fillRect(7, 2, 1, 1).fillRect(0, 5, 1, 1).fillRect(7, 5, 1, 1);
+  });
+
+  // Random floor pickups (10x10 outlined crisp pixel icons)
+  make(TEXTURES.pickupEnergy, 10, 10, (g) => {
+    g.fillStyle(PALETTE.ink).fillRect(2, 0, 6, 10);
+    g.fillStyle(PALETTE.blue).fillRect(3, 1, 4, 8);
+    g.fillStyle(PALETTE.gold).fillRect(4, 2, 2, 2).fillRect(3, 4, 4, 2).fillRect(4, 6, 2, 2);
+    g.fillStyle(PALETTE.silver).fillRect(3, 1, 4, 1);
+  });
+  make(TEXTURES.pickupDuck, 10, 10, (g) => {
+    g.fillStyle(PALETTE.ink).fillRect(2, 1, 5, 4).fillRect(1, 4, 8, 5);
+    g.fillStyle(PALETTE.gold).fillRect(3, 2, 3, 3).fillRect(2, 5, 6, 3);
+    g.fillStyle(PALETTE.coral).fillRect(6, 3, 2, 1);
+    g.fillStyle(PALETTE.ink).fillRect(4, 2, 1, 1);
+  });
+  make(TEXTURES.pickupPizza, 10, 10, (g) => {
+    g.fillStyle(PALETTE.ink).fillRect(1, 1, 8, 2).fillRect(2, 3, 6, 3).fillRect(3, 6, 4, 2).fillRect(4, 8, 2, 1);
+    g.fillStyle(PALETTE.coral).fillRect(2, 2, 6, 1);
+    g.fillStyle(PALETTE.gold).fillRect(3, 3, 4, 3).fillRect(4, 6, 2, 2);
+    g.fillStyle(PALETTE.rose).fillRect(3, 4, 1, 1).fillRect(6, 4, 1, 1).fillRect(4, 6, 1, 1);
+  });
+  make(TEXTURES.pickupStack, 10, 10, (g) => {
+    g.fillStyle(PALETTE.ink).fillRect(1, 1, 8, 8);
+    g.fillStyle(PALETTE.paper).fillRect(2, 2, 6, 6);
+    g.fillStyle(PALETTE.sky).fillRect(2, 2, 6, 2);
+    g.fillStyle(PALETTE.coral).fillRect(3, 5, 4, 1).fillRect(3, 6, 3, 1);
+  });
+  make(TEXTURES.pickupWifi, 10, 10, (g) => {
+    g.fillStyle(PALETTE.ink).fillRect(1, 4, 8, 5).fillRect(3, 1, 1, 3).fillRect(6, 1, 1, 3);
+    g.fillStyle(PALETTE.charcoal).fillRect(2, 5, 6, 3);
+    g.fillStyle(PALETTE.lime).fillRect(3, 6, 1, 1).fillRect(5, 6, 1, 1);
+    g.fillStyle(PALETTE.aqua).fillRect(3, 1, 1, 1).fillRect(6, 1, 1, 1);
+  });
+
+  // Animated decorative props: lava lamp & blinking server rack
+  const drawLava = (g: Phaser.GameObjects.Graphics, shift: number): void => {
+    g.fillStyle(PALETTE.ink).fillRect(2, 0, 6, 16);
+    g.fillStyle(PALETTE.silver).fillRect(3, 1, 4, 2).fillRect(2, 12, 6, 3);
+    g.fillStyle(PALETTE.plum).fillRect(3, 3, 4, 9);
+    g.fillStyle(PALETTE.coral).fillRect(3, 4 + shift, 3, 3);
+    g.fillStyle(PALETTE.gold).fillRect(4, 9 - shift, 2, 2);
+  };
+  make(TEXTURES.lavaLampA, 10, 16, (g) => drawLava(g, 0));
+  make(TEXTURES.lavaLampB, 10, 16, (g) => drawLava(g, 2));
+
+  const drawRack = (g: Phaser.GameObjects.Graphics, alt: boolean): void => {
+    g.fillStyle(PALETTE.ink).fillRect(0, 0, 14, 24);
+    g.fillStyle(PALETTE.charcoal).fillRect(1, 1, 12, 22);
+    for (let row = 3; row < 20; row += 5) {
+      g.fillStyle(PALETTE.slate).fillRect(2, row, 10, 3);
+      g.fillStyle(alt ? PALETTE.lime : PALETTE.aqua).fillRect(3, row + 1, 2, 1);
+      g.fillStyle(alt ? PALETTE.coral : PALETTE.gold).fillRect(6, row + 1, 1, 1);
+      g.fillStyle(PALETTE.navy).fillRect(8, row + 1, 3, 1);
+    }
+  };
+  make(TEXTURES.serverRackA, 14, 24, (g) => drawRack(g, false));
+  make(TEXTURES.serverRackB, 14, 24, (g) => drawRack(g, true));
 }
