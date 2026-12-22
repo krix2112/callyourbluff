@@ -101,7 +101,9 @@ export class HallScene extends Phaser.Scene {
     configureScrollingScene(this, HALL_WORLD_W, HALL_WORLD_H);
     this.cameras.main.setBackgroundColor('#0f1019');
     this.particles = new ParticlePool(this, 60);
-    audio.setMusicMood(this.run.durationSec - this.run.elapsedSec < 45 ? 'urgent' : 'hall');
+    const lvl = this.run.levelId ? getLevelDef(this.run.levelId) : undefined;
+    const world = lvl ? getWorldDef(lvl.worldIndex) : undefined;
+    audio.setMusicMood(this.run.durationSec - this.run.elapsedSec < 45 ? 'urgent' : (world?.musicMood ?? 'hall'));
 
     this.renderTilemap();
     this.renderProps();
@@ -959,7 +961,7 @@ export class HallScene extends Phaser.Scene {
     const rem = Math.max(0, this.run.durationSec - this.run.elapsedSec);
     this.timerEl.textContent = formatClock(rem);
     this.timerEl.style.color = rem <= 30 ? '#ef6f57' : '#f4f5f0';
-    this.roomEl.textContent = this.run.lastRoomName.toUpperCase();
+    this.roomEl.textContent = `${this.run.lastRoomName.toUpperCase()} | ${this.run.difficultyTier.toUpperCase()}`;
 
     const gap = Math.max(0, this.run.targetPoints - this.run.points);
     this.ptsEl.textContent = `${this.run.points} / ${this.run.targetPoints} PTS`;
