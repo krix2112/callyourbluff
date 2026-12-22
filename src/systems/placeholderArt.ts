@@ -4,6 +4,7 @@ import Phaser from 'phaser';
 export const TEXTURES = {
   floorA: 'floor-a', floorB: 'floor-b', wall: 'wall', player: 'player', desk: 'desk',
   coffee: 'coffee', teammate: 'teammate', whiteboard: 'whiteboard', terminal: 'terminal',
+  judge: 'judge', playerBack: 'player-back',
 } as const;
 
 export function createPlaceholderTextures(scene: Phaser.Scene): void {
@@ -25,4 +26,23 @@ export function createPlaceholderTextures(scene: Phaser.Scene): void {
   block(TEXTURES.whiteboard, 32, 0x4b8490, 0xa8edf0);
   block(TEXTURES.terminal, 16, 0x397b68, 0x8ef0bd);
   make(TEXTURES.teammate, 12, 16, (g) => { g.fillStyle(0xf0bc78).fillRect(3, 1, 6, 5); g.fillStyle(0x5766a8).fillRect(1, 6, 10, 8); g.fillStyle(0x252f3e).fillRect(2, 14, 3, 2); g.fillRect(7, 14, 3, 2); g.fillStyle(0xffffff).fillRect(4, 3, 1, 1); g.fillRect(7, 3, 1, 1); });
+  make(TEXTURES.judge, 24, 32, (g) => {
+    g.fillStyle(0x34283a).fillRect(6, 1, 12, 7);
+    g.fillStyle(0xe5b787).fillRect(7, 5, 10, 10);
+    g.fillStyle(0x252d3b).fillRect(3, 15, 18, 15);
+    g.fillStyle(0xf4f0e7).fillRect(8, 16, 8, 8);
+    g.fillStyle(0xbd5261).fillRect(11, 16, 3, 10);
+    g.fillStyle(0x171d27).fillRect(8, 9, 3, 2);
+    g.fillRect(14, 9, 3, 2);
+    g.fillStyle(0x9cbbc7).fillRect(5, 28, 5, 4);
+    g.fillRect(14, 28, 5, 4);
+  });
+  make(TEXTURES.playerBack, 20, 28, (g) => {
+    g.fillStyle(0x41313d).fillRect(5, 1, 10, 8);
+    g.fillStyle(0x328d7c).fillRect(3, 8, 14, 15);
+    g.fillStyle(0x55d6a6).fillRect(4, 8, 12, 3);
+    g.fillStyle(0xe2bb89).fillRect(6, 4, 8, 5);
+    g.fillStyle(0x283448).fillRect(4, 23, 5, 5);
+    g.fillRect(11, 23, 5, 5);
+  });
 }

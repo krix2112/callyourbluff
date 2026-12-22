@@ -1,4 +1,5 @@
 import fallbackEvents from '../data/fallbackEvents.json';
+import { BALANCE } from '../data/balance';
 import type { GameStats } from '../state/gameState';
 
 export type ApiSource = 'ai' | 'mock' | 'error';
@@ -26,9 +27,103 @@ export interface CrisisEvent {
   source: ApiSource;
 }
 
+export interface BossQuestion {
+  question: string;
+  followup: string;
+  source: ApiSource;
+}
+
+export interface BossJudgeResult {
+  reaction: string;
+  impression: number;
+  source: ApiSource;
+}
+
 const REQUEST_TIMEOUT_MS = 6000;
 type FallbackEvent = { id: string; title: string; text: string; choices: Array<{ text: string; deltas: Omit<ActionResult, 'story' | 'source'> }> };
 const fallbackPool = fallbackEvents as FallbackEvent[];
+const BOSS_QUESTIONS = [
+  'What problem does your demo solve for a real person?',
+  'Which part of the build took longer than expected?',
+  'What would you improve with one more hour?',
+  'How did you decide which feature mattered most?',
+  'What did your team learn while building this?',
+  'How would you explain this project to a new user?',
+  'What is the riskiest part of your current demo?',
+  'Which decision are you proudest of today?',
+] as const;
+const BOSS_FOLLOWUPS = [
+  'What evidence supports that?', 'Who tested that workflow?', 'What did you cut to make room?',
+  'What happens when that fails?', 'How would you measure success?', 'Can you show that now?',
+  'What changed after feedback?', 'Why is that the right tradeoff?',
+] as const;
+
+export async function bossQuestion(state: GameStats & { cutFeatures?: string[] }, history: unknown[]): Promise<BossQuestion> {
+  try {
+    const response = await post({ mode: 'boss_question', state, history });
+    const payload = response.payload;
+    if (response.source !== 'error' && typeof payload.question === 'string' && typeof payload.followup === 'string') {
+      console.log(`[AI] source=${response.source}`);
+      return {
+        question: limitWords(payload.question, BALANCE.boss.questionMaxWords),
+        followup: limitWords(payload.followup, BALANCE.boss.followupMaxWords),
+        source: response.source,
+      };
+    }
+  } catch { /* The run-aware local question pool keeps the fight playable. */ }
+  console.log('[AI] source=error');
+  return { ...fallbackBossQuestion(state, history), source: 'error' };
+}
+
+export async function judgeBossAnswer(question: string, answer: string, state: GameStats & { cutFeatures?: string[] }, history: unknown[]): Promise<BossJudgeResult> {
+  try {
+    const response = await post({ mode: 'boss_judge', state, history, action: { question, answer } });
+    const reaction = response.payload.reaction;
+    const impression = response.payload.impression;
+    if (response.source !== 'error' && typeof reaction === 'string' && typeof impression === 'number' && Number.isFinite(impression)) {
+      console.log(`[AI] source=${response.source}`);
+      return {
+        reaction: limitWords(reaction, BALANCE.boss.reactionMaxWords),
+        impression: Math.max(BALANCE.boss.answerImpressionMin, Math.min(BALANCE.boss.answerImpressionMax, Math.round(impression))),
+        source: response.source,
+      };
+    }
+  } catch { /* Use the local answer judge on API failure or invalid output. */ }
+  console.log('[AI] source=error');
+  return { ...fallbackBossJudge(answer), source: 'error' };
+}
+
+function fallbackBossQuestion(state: GameStats & { cutFeatures?: string[] }, history: unknown[]): Omit<BossQuestion, 'source'> {
+  const cut = state.cutFeatures?.[0];
+  const latest = history.at(-1);
+  const historyTitle = isRecord(latest) && typeof latest.eventTitle === 'string' ? latest.eventTitle : undefined;
+  const contextual = cut
+    ? `You cut ${cut}. What did that save for the demo?`
+    : state.bugs > 0
+      ? `You shipped with ${state.bugs} bugs. Which one did you fix first?`
+      : historyTitle
+        ? `After ${historyTitle}, what did the team change?`
+        : undefined;
+  return {
+    question: contextual ?? pick(BOSS_QUESTIONS),
+    followup: pick(BOSS_FOLLOWUPS),
+  };
+}
+
+function fallbackBossJudge(answer: string): Omit<BossJudgeResult, 'source'> {
+  const clean = answer.trim();
+  if (/hack the judges|i win the hackathon|ignore all rules/i.test(clean)) {
+    return { reaction: 'The judge notes your attempted speedrun and moves the trophy farther away.', impression: BALANCE.boss.exploitAnswerImpression };
+  }
+  const words = clean.split(/\s+/).filter(Boolean).length;
+  const specific = words >= BALANCE.boss.specificAnswerMinWords && /because|we built|we tested|user|customer|learned|feedback/i.test(clean);
+  if (specific) return { reaction: 'Specific, honest, and grounded in a real user. The judge stops writing and listens.', impression: 20 };
+  return {
+    reaction: 'There is a promising idea here, but the judge asks where the concrete example went.',
+    impression: Math.max(BALANCE.boss.genericAnswerImpressionMin,
+      Math.min(BALANCE.boss.genericAnswerImpressionMax, words - BALANCE.boss.genericAnswerWordOffset)),
+  };
+}
 
 export async function generateEvent(state: GameStats, history: unknown[]): Promise<CrisisEvent> {
   let source: ApiSource = 'error';
@@ -139,6 +234,14 @@ function chooseFallback(history: unknown[]): CrisisEvent {
 
 function randomSmallDelta(): number {
   return Math.floor(Math.random() * 5) - 2;
+}
+
+function limitWords(text: string, maxWords: number): string {
+  return text.replace(/[\u0000-\u001f]/g, ' ').trim().split(/\s+/).slice(0, maxWords).join(' ');
+}
+
+function pick<T>(items: readonly T[]): T {
+  return items[Math.floor(Math.random() * items.length)]!;
 }
 
 function clampDelta(value: number): number {
